@@ -7,6 +7,7 @@ import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
+import tls from 'node:tls';
 import dns from 'node:dns/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,12 +122,76 @@ export function createApp() {
     setSession(res, u.id, Number(u.auth_version ?? 0)); const c = (await loadCtx({ cookies: { [COOKIE]: jwt.sign({ sub: u.id, ver: Number(u.auth_version ?? 0) }, SECRET) } } as unknown as Request))!;
     res.json({ user: { id: c.userId, name: c.name, email: c.email }, org: { id: c.orgId, name: c.orgName }, role: c.role, demo: false });
   }));
-  // ---------- password recovery ----------
+  async function sendGmailPasswordReset(to: string, name: string, link: string) {
+  const user = process.env.GMAIL_SMTP_USER;
+  const appPassword = process.env.GMAIL_SMTP_APP_PASSWORD?.replace(/\\s/g, '');
+  if (!user || !appPassword) throw new HttpError(503, 'Password reset email is temporarily unavailable. Please try again later.');
+
+  const socket = tls.connect({ host: 'smtp.gmail.com', port: 465, servername: 'smtp.gmail.com' });
+  socket.setTimeout(15000);
+  let buffer = '';
+  const waitReply = async () => new Promise<string>((resolve, reject) => {
+    let collected = '';
+    const cleanup = () => { socket.off('data', onData); socket.off('error', onError); socket.off('timeout', onTimeout); };
+    const onData = (chunk: Buffer) => {
+      collected += chunk.toString('utf8');
+      const lines = collected.split(/\\r?\\n/).filter(Boolean);
+      if (!lines.length) return;
+      const code = lines[0].slice(0, 3);
+      if (lines.some((line) => line.startsWith(code + ' '))) { cleanup(); resolve(collected); }
+    };
+    const onError = (error: Error) => { cleanup(); reject(error); };
+    const onTimeout = () => { cleanup(); reject(new Error('Gmail SMTP connection timed out.')); };
+    socket.on('data', onData); socket.once('error', onError); socket.once('timeout', onTimeout);
+    if (buffer) { const saved = buffer; buffer = ''; onData(Buffer.from(saved)); }
+  });
+  const command = async (value: string, expected: number) => {
+    socket.write(value + '\\r\\n');
+    const reply = await waitReply();
+    if (Number(reply.slice(0, 3)) !== expected) throw new Error('Gmail SMTP rejected a command: ' + reply.slice(0, 160));
+    return reply;
+  };
+  try {
+    await new Promise<void>((resolve, reject) => {
+      socket.once('secureConnect', resolve); socket.once('error', reject); socket.once('timeout', () => reject(new Error('Gmail SMTP connection timed out.')));
+    });
+    const greeting = await waitReply();
+    if (!greeting.startsWith('220')) throw new Error('Gmail SMTP greeting failed.');
+    await command('EHLO lab.oliskey.com', 250);
+    await command('AUTH LOGIN', 334);
+    await command(Buffer.from(user).toString('base64'), 334);
+    await command(Buffer.from(appPassword).toString('base64'), 235);
+    await command('MAIL FROM:<' + user + '>', 250);
+    await command('RCPT TO:<' + to + '>', 250);
+    await command('DATA', 354);
+    const safeName = name.replace(/[&<>"\\r\\n]/g, '').slice(0, 80);
+    const subject = 'Reset your OLISKEY Lab password';
+    const html = '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#14213d"><h2>Reset your password</h2><p>Hello ' + safeName + ',</p><p>We received a request to reset your OLISKEY Lab password. This link expires in 30 minutes and can only be used once.</p><p><a href="' + link + '" style="display:inline-block;background:#155eef;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Reset password</a></p><p>If you did not request this, you can ignore this email.</p></div>';
+    const message = [
+      'From: OLISKEY Lab <' + user + '>',
+      'To: <' + to + '>',
+      'Subject: ' + subject,
+      'MIME-Version: 1.0',
+      'Content-Type: text/html; charset=UTF-8',
+      'Content-Transfer-Encoding: 8bit',
+      '',
+      html.replace(/\\r?\\n/g, ' '),
+    ].join('\\r\\n').replace(/^\\./gm, '..');
+    socket.write(message + '\\r\\n.\\r\\n');
+    const sent = await waitReply();
+    if (!sent.startsWith('250')) throw new Error('Gmail did not accept the password reset email.');
+    await command('QUIT', 221);
+  } finally {
+    socket.end();
+  }
+}
+
+// ---------- password recovery ----------
   app.post('/api/auth/forgot-password', authLimit, wrap(async (req, res) => {
     const p = z.object({ email: z.string().trim().toLowerCase().email().max(200) }).safeParse(req.body);
     if (!p.success) throw new HttpError(400, 'Enter a valid email address.');
     // Check delivery configuration before looking up the email, so the response cannot reveal whether an account exists.
-    if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) throw new HttpError(503, 'Password reset email is temporarily unavailable. Please try again later.');
+    if (!process.env.GMAIL_SMTP_USER || !process.env.GMAIL_SMTP_APP_PASSWORD) throw new HttpError(503, 'Password reset email is temporarily unavailable. Please try again later.');
     const user = (await q('select id, email, name from users where email = $1', [p.data.email])).rows[0];
     // Do not reveal whether an email address has an account.
     if (!user) return res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
@@ -135,19 +200,11 @@ export function createApp() {
     await q('delete from password_reset_tokens where user_id = $1', [user.id]);
     await q('insert into password_reset_tokens (user_id, token_hash, expires_at) values ($1,$2,now() + interval \'30 minutes\')', [user.id, tokenHash]);
     const link = `${APP_URL}/reset-password?token=${encodeURIComponent(token)}`;
-    const emailResponse = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM,
-        to: [user.email],
-        subject: 'Reset your OLISKEY Lab password',
-        html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#14213d"><h2>Reset your password</h2><p>Hello ${String(user.name).replace(/[&<>"]/g, '')},</p><p>We received a request to reset your OLISKEY Lab password. This link expires in 30 minutes and can only be used once.</p><p><a href="${link}" style="display:inline-block;background:#155eef;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Reset password</a></p><p>If you did not request this, you can ignore this email.</p></div>`,
-      }),
-    });
-    if (!emailResponse.ok) {
+    try {
+      await sendGmailPasswordReset(user.email, user.name, link);
+    } catch (error) {
       await q('delete from password_reset_tokens where token_hash = $1', [tokenHash]);
-      console.error('Password reset email provider rejected the request:', emailResponse.status);
+      console.error('Gmail password reset delivery failed:', error instanceof Error ? error.message : 'unknown error');
       return res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
     }
     res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
