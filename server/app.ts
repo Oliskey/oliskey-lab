@@ -129,6 +129,7 @@ export function createApp() {
 
   const socket = tls.connect({ host: 'smtp.gmail.com', port: 465, servername: 'smtp.gmail.com' });
   socket.setTimeout(15000);
+  socket.once('timeout', () => socket.destroy(new Error('Gmail SMTP connection timed out.')));
   let smtpBuffer = '';
   const waiters: Array<(reply: string) => void> = [];
   const flushReplies = () => {
