@@ -9,7 +9,7 @@ import { Shell } from './app/Shell';
 import { LoadingBlock, ToastProvider } from './components/ui';
 import { IconDefs } from './components/icons';
 import Landing from './pages/Landing';
-import { SignIn, SignUp } from './pages/Auth';
+import { SignIn, SignUp, ForgotPassword, ResetPassword } from './pages/Auth';
 
 const Home = lazy(() => import('./pages/Home'));
 const Discovery = lazy(() => import('./pages/Discovery'));
@@ -60,6 +60,8 @@ const router = createBrowserRouter(createRoutesFromElements(
       <Route path="/" element={<Landing />} />
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/sign-up" element={<SignUp />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/preview/:siteId/:versionId" element={<Preview />} />
       <Route path="/s/:slug/*" element={<Preview />} />
       <Route path="/app" element={<Private><Shell /></Private>}>
