@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router-dom';
 import '@fontsource-variable/inter';
 import './index.css';
-import { InstallAppButton } from './components/InstallApp';
 import { AppProvider, useApp } from './app/context';
 import { Shell } from './app/Shell';
 import { LoadingBlock, ToastProvider } from './components/ui';
@@ -39,7 +38,6 @@ const Private: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 const Root = () => (
   <AppProvider><ToastProvider>
     <IconDefs />
-    <div className="fixed right-4 top-3 z-[60]"><InstallAppButton compact /></div>
     <Suspense fallback={<div className="page-x py-16"><LoadingBlock /></div>}><Outlet /></Suspense>
   </ToastProvider></AppProvider>
 );
