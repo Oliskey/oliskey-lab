@@ -87,7 +87,7 @@ export default function Social() {
           );
         })}
       </ul>
-      <p className="mt-5 text-caption text-muted">A platform may require OLISKEY Lab to pass its app review before real customers can connect. TikTok also requires an approved Direct Post setup. A connection will only show as connected after the platform returns a real account and access token.</p>
+      <p className="mt-5 text-caption text-muted">A platform may require OLISKEY Lab to pass its app review before real customers can connect. TikTok also requires an approved Direct Post setup. A connection will only show as connected after the platform returns a real account and access token. Each business can connect one account per platform for now; choosing between several Pages or Business Profile locations is not available yet.</p>
     </div>
   );
 }
