@@ -48,6 +48,8 @@ export interface Api {
   posts(): Promise<SocialPost[]>;
   createPost(input: { title: string; caption: string; media: { url: string; type: 'image' | 'video' }[]; timezone: string }): Promise<SocialPost>;
   schedulePost(id: string, targets: { platform: SocialPlatform; scheduledAt: string; caption: string; hashtags: string[] }[]): Promise<SocialPost>;
+  scheduleBatch(items: { title: string; caption: string; media: { url: string; type: 'image' | 'video' }[]; timezone: string; scheduledAt: string; targets: { platform: SocialPlatform; caption: string; hashtags: string[] }[] }[]): Promise<SocialPost[]>;
+  uploadMedia(file: File): Promise<{ url: string; type: 'image' | 'video' }>;
   cancelPost(id: string): Promise<SocialPost>;
   generateSocialCaptions(input: { caption: string; platforms: SocialPlatform[]; business: string }): Promise<SocialCaptionSuggestion[]>;
 
@@ -110,6 +112,13 @@ export class HttpApi implements Api {
   posts() { return this.call<SocialPost[]>('GET', '/posts'); }
   createPost(i: { title: string; caption: string; media: { url: string; type: 'image' | 'video' }[]; timezone: string }) { return this.call<SocialPost>('POST', '/posts', i); }
   schedulePost(id: string, targets: { platform: SocialPlatform; scheduledAt: string; caption: string; hashtags: string[] }[]) { return this.call<SocialPost>('POST', `/posts/${id}/schedule`, { targets }); }
+  scheduleBatch(items: { title: string; caption: string; media: { url: string; type: 'image' | 'video' }[]; timezone: string; scheduledAt: string; targets: { platform: SocialPlatform; caption: string; hashtags: string[] }[] }[]) { return this.call<SocialPost[]>('POST', '/posts/batch-schedule', { items }); }
+  async uploadMedia(file: File): Promise<{ url: string; type: 'image' | 'video' }> {
+    const prepared = await this.call<{ uploadUrl: string; publicUrl: string; type: 'image' | 'video' }>('POST', '/media/upload-url', { name: file.name, type: file.type, size: file.size });
+    const response = await fetch(prepared.uploadUrl, { method: 'PUT', headers: { 'content-type': file.type, 'cache-control': '31536000' }, body: file });
+    if (!response.ok) throw new ApiError('The media upload failed. Check your connection and try again.', response.status);
+    return { url: prepared.publicUrl, type: prepared.type };
+  }
   cancelPost(id: string) { return this.call<SocialPost>('POST', `/posts/${id}/cancel`); }
   generateSocialCaptions(i: { caption: string; platforms: SocialPlatform[]; business: string }) { return this.call<SocialCaptionSuggestion[]>('POST', '/posts/captions', i); }
   audit() { return this.call<AuditEntry[]>('GET', '/audit'); }
