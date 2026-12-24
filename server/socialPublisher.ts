@@ -38,10 +38,19 @@ async function publicMedia(raw: string): Promise<{ bytes: Buffer; type: string }
     const type = response.headers.get('content-type')?.split(';')[0] || 'application/octet-stream';
     if (!type.startsWith('video/')) throw new PublishError('YouTube requires a video file. Choose an MP4 or another supported video.');
     const length = Number(response.headers.get('content-length') || 0);
-    if (length > 150 * 1024 * 1024) throw new PublishError('This video is larger than the current 150 MB upload limit.');
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > 150 * 1024 * 1024) throw new PublishError('This video is larger than the current 150 MB upload limit.');
-    return { bytes, type };
+    const maxBytes = 150 * 1024 * 1024;
+    if (length > maxBytes) throw new PublishError('This video is larger than the current 150 MB upload limit.');
+    const reader = response.body?.getReader();
+    if (!reader) throw new PublishError('The video file could not be read.');
+    const chunks: Uint8Array[] = []; let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) { await reader.cancel(); throw new PublishError('This video is larger than the current 150 MB upload limit.'); }
+      chunks.push(value);
+    }
+    return { bytes: Buffer.concat(chunks), type };
   }
   throw new PublishError('The media address redirects too many times.');
 }
