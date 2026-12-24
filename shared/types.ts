@@ -48,7 +48,7 @@ export interface Strategy {
   products: ProductRecommendation[];
   priorities: { title: string; detail: string }[];
   source: 'ai' | 'rules';
-  blueprint?: import('./blueprint').Blueprint;
+  blueprint?: import('./blueprint.js').Blueprint;
 }
 
 /** A generated website: plain content, rendered by the site renderer with one of the themes. */
