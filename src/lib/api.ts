@@ -2,7 +2,7 @@
 // so every screen behaves the same in the demo and in a real account.
 import type {
   AuditEntry, DigitalProduct, FocusItem, Metrics, Discovery, DiscoveryAnswers, Grant, InspectionReport, Lead, Permission, Session, Site,
-  SiteContent, SiteVersion, SocialAccount, SocialPlatform, Strategy,
+  SiteContent, SiteVersion, SocialAccount, SocialPlatform, SocialPost, SocialCaptionSuggestion, Strategy,
 } from '../../shared/types';
 
 export interface SiteDetail { site: Site; versions: SiteVersion[]; draft: SiteVersion; live: SiteVersion | null }
@@ -45,6 +45,11 @@ export interface Api {
 
   social(): Promise<SocialAccount[]>;
   requestSocial(platform: SocialPlatform): Promise<SocialAccount>;
+  posts(): Promise<SocialPost[]>;
+  createPost(input: { title: string; caption: string; media: { url: string; type: 'image' | 'video' }[]; timezone: string }): Promise<SocialPost>;
+  schedulePost(id: string, targets: { platform: SocialPlatform; scheduledAt: string; caption: string; hashtags: string[] }[]): Promise<SocialPost>;
+  cancelPost(id: string): Promise<SocialPost>;
+  generateSocialCaptions(input: { caption: string; platforms: SocialPlatform[]; business: string }): Promise<SocialCaptionSuggestion[]>;
 
   audit(): Promise<AuditEntry[]>;
   metrics(): Promise<Metrics>;
@@ -102,6 +107,11 @@ export class HttpApi implements Api {
   setLeadStatus(id: string, status: Lead['status']) { return this.call<Lead>('PATCH', `/leads/${id}`, { status }); }
   social() { return this.call<SocialAccount[]>('GET', '/social'); }
   requestSocial(platform: SocialPlatform) { return this.call<SocialAccount>('POST', `/social/${platform}`); }
+  posts() { return this.call<SocialPost[]>('GET', '/posts'); }
+  createPost(i: { title: string; caption: string; media: { url: string; type: 'image' | 'video' }[]; timezone: string }) { return this.call<SocialPost>('POST', '/posts', i); }
+  schedulePost(id: string, targets: { platform: SocialPlatform; scheduledAt: string; caption: string; hashtags: string[] }[]) { return this.call<SocialPost>('POST', `/posts/${id}/schedule`, { targets }); }
+  cancelPost(id: string) { return this.call<SocialPost>('POST', `/posts/${id}/cancel`); }
+  generateSocialCaptions(i: { caption: string; platforms: SocialPlatform[]; business: string }) { return this.call<SocialCaptionSuggestion[]>('POST', '/posts/captions', i); }
   audit() { return this.call<AuditEntry[]>('GET', '/audit'); }
   metrics() { return this.call<Metrics>('GET', '/metrics'); }
   focus() { return this.call<FocusItem[]>('GET', '/focus'); }
