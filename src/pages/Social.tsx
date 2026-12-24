@@ -12,7 +12,7 @@ const NOTES: Partial<Record<SocialPlatform,string>> = {
   instagram: 'Connect an Instagram professional account linked to a Facebook Page.',
   tiktok: 'Connect your TikTok account. Automatic direct posting stays off until TikTok approves OLISKEY and the creator privacy settings are shown and approved for each post.',
   youtube: 'Connect your YouTube channel. Video uploads need a supported video file and Google API approval.',
-  linkedin: 'Connect your LinkedIn member account. Company Page publishing needs extra LinkedIn permission.',
+  linkedin: 'Connect your LinkedIn member profile. Text posts are supported now; company Page posting needs extra LinkedIn permission.',
   whatsapp: 'WhatsApp Business is for customer messages, not public feed posts. It will be handled as a messaging connection.',
   google: 'Connect your Google Business Profile location to publish business updates on Google Search and Maps. Google must approve the API project access.',
 };
