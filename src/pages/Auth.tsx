@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ActionButton, Field, Logo } from '../components/ui';
 import { InstallAppButton } from '../components/InstallApp';
-import { DEMO_ONLY, useApp } from '../app/context';
+import { useApp } from '../app/context';
 
 const Frame: React.FC<{ title: string; lead: string; children: React.ReactNode; foot: React.ReactNode }> = ({ title, lead, children, foot }) => (
   <div className="flex min-h-screen flex-col bg-surface">
@@ -25,7 +25,7 @@ const GoogleButton = () => (
 );
 
 export const SignIn: React.FC = () => {
-  const { api, refresh, enterDemo } = useApp();
+  const { api, refresh } = useApp();
   const nav = useNavigate();
   const [params] = useSearchParams();
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
@@ -33,13 +33,12 @@ export const SignIn: React.FC = () => {
   const googleError = params.get('error') === 'google_not_configured'
     ? 'Google sign-in is not configured yet. Please try email sign-in.'
     : params.get('error') === 'google' ? 'Google sign-in could not be completed. Please try again.' : '';
-  if (DEMO_ONLY) return <Navigate to="/" replace />;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError(''); setBusy(true);
     try { await api.signIn({ email, password }); await refresh(); nav('/app'); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
   return (
-    <Frame title="Sign in to Oliskey Lab" lead="Welcome back." foot={<>New to Oliskey Lab? <Link className="font-semibold text-accent-ink" to="/sign-up">Create your account</Link> or <button className="font-semibold text-accent-ink" onClick={() => { enterDemo(); nav('/app'); }}>try the demo</button></>}>
+    <Frame title="Sign in to Oliskey Lab" lead="Welcome back." foot={<>New to Oliskey Lab? <Link className="font-semibold text-accent-ink" to="/sign-up">Create your account</Link>.</>}>
       <div className="space-y-4">
         <GoogleButton />
         <div className="flex items-center gap-3 text-caption text-faint"><span className="h-px flex-1 bg-line" />or use your email<span className="h-px flex-1 bg-line" /></div>
@@ -61,7 +60,6 @@ export const SignUp: React.FC = () => {
   const [f, setF] = useState({ name: '', business: '', email: '', password: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  if (DEMO_ONLY) return <Navigate to="/" replace />;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError('');
@@ -99,7 +97,6 @@ export const ForgotPassword: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  if (DEMO_ONLY) return <Navigate to="/" replace />;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(''); setMessage('');
     try { const result = await api.forgotPassword(email); setMessage(result.message); }
@@ -125,7 +122,6 @@ export const ResetPassword: React.FC = () => {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const token = params.get('token') || '';
-  if (DEMO_ONLY) return <Navigate to="/" replace />;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError(''); setMessage('');
     if (!token) { setError('This reset link is missing or invalid. Request a new one.'); return; }
