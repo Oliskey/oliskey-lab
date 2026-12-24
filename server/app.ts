@@ -11,7 +11,7 @@ import dns from 'node:dns/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { q, tx } from './db.js';
+import { q, tx } from './db/index.js';
 import { analyse } from '../shared/inspect.js';
 import { validateSite } from '../shared/generate.js';
 import { makeSite, makeStrategy } from './ai.js';
