@@ -46,3 +46,23 @@ Google's OAuth consent screen must include the YouTube upload/read scopes and Bu
 The publishing endpoint is `GET /api/internal/social-publish`. It requires `Authorization: Bearer <CRON_SECRET>`; it must never be exposed as an unauthenticated endpoint.
 
 The Vercel schedule is configured for every 15 minutes to fit the project's Hobby plan. Hobby schedules can have a 15-minute timing window, so a post can be published up to 15 minutes after its selected time. A more exact minute-level schedule needs a supported higher plan or a separate always-on scheduler.
+
+## Phone uploads and bulk weekly queue
+
+OLISKEY Lab stores customer post media in the Supabase Storage bucket named `social-media`. The bucket is public for platform delivery, but upload permissions are not public: the server creates short-lived signed upload URLs after checking the signed-in business and file details.
+
+Add one server-only Supabase key in Vercel → Project → Settings → Environment Variables:
+
+- Name: `SUPABASE_SECRET_KEY` (recommended) or `SUPABASE_SERVICE_ROLE_KEY` (legacy service-role key)
+- Value: the project's secret key from Supabase Dashboard → Project Settings → API Keys
+- Target: Production (and Preview only if you intend to test uploads there)
+
+Never put this key in a `VITE_*` variable, browser code, GitHub, or a public message. It must remain server-side. The project URL is already configured as `SUPABASE_URL`.
+
+The planner accepts JPG, PNG, WebP, GIF, MP4, MOV and WebM files up to 150 MB, subject to the Supabase project's own storage limits. Uploads are stored under the business organisation ID. The public file URL is then passed to the selected social platform.
+
+The bulk queue accepts up to 30 different posts per batch and 150 platform destinations total. Each queued post has its own date/time and can have its own AI-generated caption and hashtags for each selected platform. The server validates all posts and connected accounts, then saves the batch in one database transaction.
+
+## Publishing schedule timing
+
+The current Vercel Schedules configuration checks for due posts every 15 minutes. A selected post may therefore be published up to about 15 minutes after its chosen time. Vercel's Hobby Schedules allowance is up to 5,000 runs per month; a 15-minute schedule uses about 2,880 runs in a 30-day month. A one-minute schedule would exceed that allowance. See Vercel's [Schedules migration and pricing notes](https://vercel.com/changelog/vercel-cron-jobs-will-migrate-to-schedules).
