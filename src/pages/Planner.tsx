@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, CheckCircle2, ImagePlus, Sparkles, Video, XCircle } from 'lucide-react';
+import { CalendarClock, Sparkles, XCircle } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Badge, ErrorState, LoadingBlock, PageHeader, useLoad, useToast } from '../components/ui';
 import { PLATFORMS } from './Grow';
