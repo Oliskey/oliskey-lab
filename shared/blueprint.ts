@@ -2,8 +2,8 @@
 //  - which dashboards the business's app needs (one per kind of person who uses it), on which device, with which screens;
 //  - which routine work can run by itself, what it needs connected, how to set it up, and roughly how much time it saves.
 // Plain rules, so the answer is explainable and the same every time; the AI may only reword it.
-import type { DiscoveryAnswers, Sector } from './types';
-import { guessSector } from './recommend';
+import type { DiscoveryAnswers, Sector } from './types.js';
+import { guessSector } from './recommend.js';
 
 export interface Dashboard { role: string; who: string; device: 'phone' | 'computer' | 'tablet' | 'phone and computer'; screens: string[]; why: string }
 export interface Automation { id: string; title: string; when: string; then: string; saves: string; needs: string[]; steps: string[]; because: string }
