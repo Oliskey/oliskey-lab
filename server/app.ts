@@ -17,7 +17,7 @@ import { analyse } from '../shared/inspect.js';
 import { validateSite } from '../shared/generate.js';
 import { makeSite, makeStrategy, makeSocialCaptions } from './ai.js';
 import { fetchPage, FetchError } from './fetchSafe.js';
-import type { DiscoveryAnswers, FocusItem, Role, SiteContent, SocialPlatform } from '../shared/types.js';
+import type { DiscoveryAnswers, FocusItem, Role, SiteContent } from '../shared/types.js';
 import { completeSocialOAuth, encryptSocialToken, socialAuthorizationUrl, socialPlatformConfigured, type OAuthSocialPlatform } from './socialOAuth.js';
 
 const SECRET = process.env.LAB_JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-only-secret-change-me');
@@ -574,8 +574,9 @@ export function createApp() {
     if (!isOAuthPlatform(platform)) return res.redirect(`${APP_URL}/app/social?error=unsupported&platform=${encodeURIComponent(platform)}`);
     if (!socialPlatformConfigured(platform)) return res.redirect(`${APP_URL}/app/social?error=not_configured&platform=${platform}`);
     try {
+      const ctx = (req as R).ctx;
       const nonce = crypto.randomBytes(32).toString('hex');
-      const state = jwt.sign({ sub: req.ctx.userId, org: req.ctx.orgId, platform, nonce }, SECRET, { expiresIn: '10m' });
+      const state = jwt.sign({ sub: ctx.userId, org: ctx.orgId, platform, nonce }, SECRET, { expiresIn: '10m' });
       res.cookie(SOCIAL_STATE_COOKIE, nonce, { httpOnly: true, secure: PROD, sameSite: 'lax', maxAge: 10 * 60 * 1000, path: '/api/social' });
       const redirectUri = `${APP_URL}/api/social/${platform}/callback`;
       res.redirect(socialAuthorizationUrl(platform, state, redirectUri));
