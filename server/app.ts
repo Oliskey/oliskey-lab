@@ -133,10 +133,14 @@ export function createApp() {
   const waiters: Array<(reply: string) => void> = [];
   const flushReplies = () => {
     while (waiters.length) {
-      const match = smtpBuffer.match(/^(\\d{3})[ -][^\\r\\n]*(?:\\r?\\n)(?:[\\s\\S]*?^\\1 [^\\r\\n]*(?:\\r?\\n))/m);
-      if (!match || match.index !== 0) return;
-      smtpBuffer = smtpBuffer.slice(match[0].length);
-      waiters.shift()?.(match[0]);
+      const lines = smtpBuffer.split(/\\r?\\n/);
+      const first = lines[0]?.match(/^(\\d{3})([- ])/);
+      if (!first || lines.length < 2) return;
+      const finalIndex = first[2] === ' ' ? 0 : lines.findIndex((line, index) => index > 0 && line.startsWith(first[1] + ' '));
+      if (finalIndex < 0) return;
+      const reply = lines.slice(0, finalIndex + 1).join('\\r\\n') + '\\r\\n';
+      smtpBuffer = smtpBuffer.slice(reply.length);
+      waiters.shift()?.(reply);
     }
   };
   socket.on('data', (chunk: Buffer) => { smtpBuffer += chunk.toString('utf8'); flushReplies(); });
