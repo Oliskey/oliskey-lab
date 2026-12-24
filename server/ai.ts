@@ -2,9 +2,9 @@
 // Lab uses its rules instead, so the product always works. AI output is checked before it is saved; the honest product
 // recommendations (costs, store fees) always come from the rules and are never left to the AI.
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import type { DiscoveryAnswers, SiteContent, Strategy } from '../shared/types';
-import { recommend } from '../shared/recommend';
-import { generateSite, validateSite } from '../shared/generate';
+import type { DiscoveryAnswers, SiteContent, Strategy } from '../shared/types.js';
+import { recommend } from '../shared/recommend.js';
+import { generateSite, validateSite } from '../shared/generate.js';
 
 const key = process.env.GEMINI_API_KEY;
 const model = key ? new GoogleGenerativeAI(key).getGenerativeModel({ model: process.env.GEMINI_MODEL || 'gemini-2.0-flash', generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } }) : null;
