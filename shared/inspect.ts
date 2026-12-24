@@ -1,6 +1,6 @@
 // Public website inspection: reads one page's HTML (fetched by the server) and reports what helps or hurts the business —
 // speed, search listing, accessibility, trust and whether a visitor can contact the business. It never changes anything.
-import type { InspectionReport } from './types';
+import type { InspectionReport } from './types.js';
 
 type Check = InspectionReport['checks'][number];
 const count = (html: string, re: RegExp) => (html.match(re) || []).length;
