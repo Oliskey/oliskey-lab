@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { SiteRenderer, type LeadInput } from '../components/SiteRenderer';
-import { getDemoApi, useApp } from '../app/context';
+import { useApp } from '../app/context';
 import { ErrorState, LoadingBlock } from '../components/ui';
 import type { SiteContent } from '../../shared/types';
 
 /** /preview/:siteId/:versionId — a version shown inside the Studio's device frames (owners only).
- *  /s/:slug/* — a published website, open to everyone. In the demo, both come from the demo account. */
+ *  /s/:slug/* — a published website, open to everyone. */
 export default function Preview() {
   const { siteId, versionId, slug } = useParams();
   const { api } = useApp();
@@ -25,10 +25,6 @@ export default function Preview() {
           const d = await api.site(siteId!);
           const v = d.versions.find((x) => x.id === versionId) || d.draft;
           if (!off) setContent(v.content);
-        } else if (api.demo) {
-          const sites = await api.sites(); const s = sites.find((x) => x.slug === slug && x.liveVersionId);
-          if (!s) throw new Error('This website is not published yet.');
-          const d = await api.site(s.id); if (!off) setContent(d.live!.content);
         } else {
           const r = await fetch(`/api/public/sites/${encodeURIComponent(slug!)}`);
           if (!r.ok) throw new Error(r.status === 404 ? 'This website does not exist or is not published yet.' : 'This website could not load.');
@@ -50,7 +46,6 @@ export default function Preview() {
   useEffect(() => { if (content) document.title = content.seo.title; }, [content]);
 
   const onLead = async (l: LeadInput) => {
-    if (api.demo) { getDemoApi().addLead(l); return; }
     const target = isPublic ? slug! : siteId!;
     const r = await fetch(`/api/public/sites/${encodeURIComponent(target)}/leads${isPublic ? '' : '?by=id'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(l), credentials: 'same-origin' });
     if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error || 'Your message could not be sent. Please try again.');
