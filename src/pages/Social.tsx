@@ -77,7 +77,7 @@ export default function Social() {
                 <p className="mt-1 break-words text-caption text-muted">{connected ? account.handle || 'Account connected' : NOTES[account.platform]}</p>
                 <div className="mt-3">
                   {connected
-                    ? <ActionButton busy={busy === account.platform} variant="secondary" onClick={() => disconnect(account.platform)}><Link2Off size={15}/> Disconnect</ActionButton>
+                    ? <ActionButton busy={busy === account.platform} kind="secondary" onClick={() => disconnect(account.platform)}><Link2Off size={15}/> Disconnect</ActionButton>
                     : supported
                       ? <ActionButton busy={busy === account.platform} onClick={() => connect(account.platform)}>Connect {name}</ActionButton>
                       : <p className="text-caption text-muted">Not available for scheduled feed posts yet.</p>}
