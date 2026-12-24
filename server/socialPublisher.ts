@@ -3,7 +3,7 @@ import { isPrivateAddress } from './fetchSafe.js';
 import { q, tx } from './db/index.js';
 import { decryptSocialToken, encryptSocialToken } from './socialOAuth.js';
 
-const META_VERSION = process.env.META_GRAPH_VERSION || 'v26.0';
+const META_VERSION = process.env.META_GRAPH_VERSION || 'v27.0';
 type Media = { url: string; type: 'image' | 'video' };
 class PublishError extends Error { constructor(message: string, readonly retryable = false) { super(message); } }
 
