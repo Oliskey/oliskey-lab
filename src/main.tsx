@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router-dom';
 import '@fontsource-variable/inter';
 import './index.css';
+import { InstallAppButton } from './components/InstallApp';
 import { AppProvider, useApp } from './app/context';
 import { Shell } from './app/Shell';
 import { LoadingBlock, ToastProvider } from './components/ui';
@@ -38,6 +39,7 @@ const Private: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 const Root = () => (
   <AppProvider><ToastProvider>
     <IconDefs />
+    <div className="fixed right-4 top-3 z-[60]"><InstallAppButton compact /></div>
     <Suspense fallback={<div className="page-x py-16"><LoadingBlock /></div>}><Outlet /></Suspense>
   </ToastProvider></AppProvider>
 );
@@ -85,6 +87,9 @@ const router = createBrowserRouter(createRoutesFromElements(
 ), { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' });
 
 detectRefraction();
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch((error) => console.warn('App install support could not start:', error)); });
+}
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <RouterProvider router={router} />
