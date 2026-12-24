@@ -4,6 +4,7 @@ import { ArrowRight, Check, Globe, PlugZap } from 'lucide-react';
 import { Logo } from '../components/ui';
 import { DEMO_ONLY, useApp } from '../app/context';
 import { NAV } from '../app/nav';
+import { InstallAppButton } from '../components/InstallApp';
 
 const STEPS = [
   { t: 'Tell us about your business', d: 'A short conversation: what you sell, who buys, where they are, what takes your time.' },
@@ -21,7 +22,7 @@ export default function Landing() {
     <div className="min-h-screen bg-page">
       <header className="page-x flex h-16 items-center justify-between">
         <a href={DEMO_ONLY ? '/' : '/'} aria-label="Oliskey"><Logo /></a>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1"><InstallAppButton compact />
           {!DEMO_ONLY && <Link to="/sign-in" className="btn-quiet btn-sm">Sign in</Link>}
           <button onClick={tryDemo} className="btn-primary btn-sm">Try the demo</button>
         </div>
