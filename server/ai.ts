@@ -37,3 +37,18 @@ Return the same JSON shape as this draft, with better wording: ${JSON.stringify(
   if (out.pages.some((p) => p.sections.some((s) => s.type === 'testimonials'))) return base;   // never fabricated reviews
   return { ...out, theme: base.theme, brand: { ...out.brand, accent: base.brand.accent } };
 }
+
+export async function makeSocialCaptions(input: { business: string; caption: string; platforms: string[] }): Promise<{ platform: string; caption: string; hashtags: string[] }[]> {
+  if (!model) throw new Error('AI captions are not enabled yet. Add the Gemini API key to enable them.');
+  const allowed = ['facebook', 'instagram', 'tiktok', 'youtube', 'linkedin', 'whatsapp', 'google'];
+  const platforms = input.platforms.filter((p) => allowed.includes(p)).slice(0, 7);
+  if (!platforms.length) throw new Error('Choose at least one supported platform.');
+  const prompt = `You write useful social media copy for a small business. Return JSON as an array of objects: [{"platform":"...","caption":"...","hashtags":["#tag"]}]. Create one distinct version for each requested platform. Keep the meaning and facts from the supplied draft; do not invent offers, prices, locations, claims or dates. Use platform-appropriate length and tone. Use a small number of relevant hashtags, not spam. For WhatsApp and Google Business Profile, use very few or no hashtags. Business: ${input.business.slice(0,160)}. Draft: ${input.caption.slice(0,1800)}. Platforms: ${platforms.join(', ')}.`;
+  const raw = await ask(prompt);
+  if (!Array.isArray(raw)) throw new Error('The caption service returned an answer we could not use. Try again.');
+  return platforms.map((platform) => {
+    const item = (raw as any[]).find((x) => x?.platform === platform);
+    if (!item || typeof item.caption !== 'string') throw new Error('The caption service did not return every platform version. Try again.');
+    return { platform, caption: item.caption.slice(0, 2200), hashtags: Array.isArray(item.hashtags) ? item.hashtags.filter((x) => typeof x === 'string' && /^#[\\p{L}\\p{N}_]+$/u.test(x)).slice(0, 12) : [] };
+  });
+}
