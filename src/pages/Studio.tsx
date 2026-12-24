@@ -21,7 +21,7 @@ export default function Studio() {
   if (loading) return <LoadingBlock rows={3} />;
   if (error || !data) return <ErrorState message={error || ''} onRetry={reload} />;
   const { sites, discovery, strategy } = data;
-  const base = api.demo ? `${import.meta.env.BASE_URL}s/` : '/s/';
+  const base = '/s/';
   const app = strategy?.products.filter((p) => p.kind !== 'website');
 
   return (
