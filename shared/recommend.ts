@@ -1,8 +1,8 @@
 // Rule-based digital strategy: what the business should have (website, installable web app, Android, iOS), why, and
 // what it costs outside Oliskey. Used directly in the demo, and by the server whenever the AI is unavailable.
 // The rule of the spec: never push a small business into an expensive native app it does not need.
-import type { DiscoveryAnswers, ProductRecommendation, Sector, Strategy } from './types';
-import { buildBlueprint } from './blueprint';
+import type { DiscoveryAnswers, ProductRecommendation, Sector, Strategy } from './types.js';
+import { buildBlueprint } from './blueprint.js';
 
 const has = (list: string[] | undefined, ...words: string[]) => (list || []).some((x) => words.some((w) => x.toLowerCase().includes(w)));
 const text = (a: DiscoveryAnswers) => [a.whatYouDo, a.challenges, a.idealCustomers, ...(a.offers || []), ...(a.goals || [])].join(' ').toLowerCase();
