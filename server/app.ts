@@ -124,7 +124,7 @@ export function createApp() {
   }));
   async function sendGmailPasswordReset(to: string, name: string, link: string) {
   const user = process.env.SMTP_USER;
-  const appPassword = process.env.SMTP_PASS?.replace(/\\s/g, '');
+  const appPassword = (process.env.SMTP_PASS || process.env.GMAIL_SMTP_APP_PASSWORD)?.replace(/\\s/g, '');
   if (!user || !appPassword) throw new HttpError(503, 'Password reset email is temporarily unavailable. Please try again later.');
 
   const socket = tls.connect({ host: 'smtp.gmail.com', port: 465, servername: 'smtp.gmail.com' });
@@ -197,7 +197,7 @@ export function createApp() {
     const p = z.object({ email: z.string().trim().toLowerCase().email().max(200) }).safeParse(req.body);
     if (!p.success) throw new HttpError(400, 'Enter a valid email address.');
     // Check delivery configuration before looking up the email, so the response cannot reveal whether an account exists.
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) throw new HttpError(503, 'Password reset email is temporarily unavailable. Please try again later.');
+    if (!process.env.SMTP_USER || !(process.env.SMTP_PASS || process.env.GMAIL_SMTP_APP_PASSWORD)) throw new HttpError(503, 'Password reset email is temporarily unavailable. Please try again later.');
     const user = (await q('select id, email, name from users where email = $1', [p.data.email])).rows[0];
     // Do not reveal whether an email address has an account.
     if (!user) return res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
