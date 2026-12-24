@@ -17,13 +17,15 @@ import { analyse } from '../shared/inspect.js';
 import { validateSite } from '../shared/generate.js';
 import { makeSite, makeStrategy, makeSocialCaptions } from './ai.js';
 import { fetchPage, FetchError } from './fetchSafe.js';
-import type { DiscoveryAnswers, FocusItem, Role, SiteContent } from '../shared/types.js';
+import type { DiscoveryAnswers, FocusItem, Role, SiteContent, SocialPlatform } from '../shared/types.js';
+import { completeSocialOAuth, encryptSocialToken, socialAuthorizationUrl, socialPlatformConfigured, type OAuthSocialPlatform } from './socialOAuth.js';
 
 const SECRET = process.env.LAB_JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-only-secret-change-me');
 if (!SECRET) throw new Error('LAB_JWT_SECRET must be set in production.');
 const PROD = process.env.NODE_ENV === 'production';
 const COOKIE = 'lab_session';
 const GOOGLE_STATE_COOKIE = 'lab_google_state';
+const SOCIAL_STATE_COOKIE = 'lab_social_state';
 const APP_URL = (process.env.APP_URL || 'https://lab.oliskey.com').replace(/\/+$/, '');
 const googleCallbackUrl = () => `${APP_URL}/api/auth/google/callback`;
 const PLATFORMS = ['facebook', 'instagram', 'tiktok', 'youtube', 'linkedin', 'whatsapp', 'google'] as const;
@@ -560,14 +562,64 @@ export function createApp() {
     res.json(await loadPost(req.ctx.orgId, req.params.id));
   }));
 
-  // ---------- social ----------
-  app.get('/api/social', as(), wrap(async (req, res) => res.json((await q('select platform, status, handle from social_accounts where org_id = $1', [req.ctx.orgId])).rows)));
-  app.post('/api/social/:platform', as('admin'), wrap(async (req, res) => {
-    if (!(PLATFORMS as readonly string[]).includes(req.params.platform)) throw new HttpError(404, 'Unknown platform.');
-    // Live sign-in opens once each platform has approved Oliskey Lab; until then the request is recorded.
-    const a = (await q("insert into social_accounts (org_id, platform, status) values ($1,$2,'awaiting_platform_approval') on conflict (org_id, platform) do update set status = 'awaiting_platform_approval' returning platform, status, handle", [req.ctx.orgId, req.params.platform])).rows[0];
-    await log(req.ctx.orgId, req.ctx.name, 'Requested connection', req.params.platform);
-    res.json(a);
+  // ---------- real social account connections ----------
+  const OAUTH_PLATFORMS = ['facebook','instagram','tiktok','youtube','linkedin'] as const;
+  const isOAuthPlatform = (value: string): value is OAuthSocialPlatform => (OAUTH_PLATFORMS as readonly string[]).includes(value);
+  app.get('/api/social', as(), wrap(async (req, res) => {
+    const rows = (await q('select platform, status, handle, platform_account_id, connected_at, token_expires_at, granted_scopes from social_accounts where org_id = $1 order by platform', [req.ctx.orgId])).rows;
+    res.json(PLATFORMS.map((platform) => rows.find((row) => row.platform === platform) || { platform, status: 'not_connected', handle: null, platform_account_id: null, connected_at: null, token_expires_at: null, granted_scopes: [] }));
+  }));
+  app.get('/api/social/:platform/connect', as('admin'), (req, res) => {
+    const platform = req.params.platform;
+    if (!isOAuthPlatform(platform)) return res.redirect(`${APP_URL}/app/social?error=unsupported&platform=${encodeURIComponent(platform)}`);
+    if (!socialPlatformConfigured(platform)) return res.redirect(`${APP_URL}/app/social?error=not_configured&platform=${platform}`);
+    try {
+      const nonce = crypto.randomBytes(32).toString('hex');
+      const state = jwt.sign({ sub: req.ctx.userId, org: req.ctx.orgId, platform, nonce }, SECRET, { expiresIn: '10m' });
+      res.cookie(SOCIAL_STATE_COOKIE, nonce, { httpOnly: true, secure: PROD, sameSite: 'lax', maxAge: 10 * 60 * 1000, path: '/api/social' });
+      const redirectUri = `${APP_URL}/api/social/${platform}/callback`;
+      res.redirect(socialAuthorizationUrl(platform, state, redirectUri));
+    } catch (error) {
+      res.redirect(`${APP_URL}/app/social?error=connect_failed&platform=${platform}`);
+    }
+  });
+  app.get('/api/social/:platform/callback', wrap(async (req, res) => {
+    const platform = req.params.platform;
+    const finish = (status: string) => res.redirect(`${APP_URL}/app/social?${new URLSearchParams({ social: status, platform })}`);
+    const state = String(req.query.state || '');
+    const nonce = String(req.cookies?.[SOCIAL_STATE_COOKIE] || '');
+    res.clearCookie(SOCIAL_STATE_COOKIE, { path: '/api/social', secure: PROD, sameSite: 'lax' });
+    if (!isOAuthPlatform(platform) || !state || !nonce || typeof req.query.code !== 'string') return finish('failed');
+    let claims: any;
+    try { claims = jwt.verify(state, SECRET); } catch { return finish('failed'); }
+    if (claims.platform !== platform || claims.nonce !== nonce || !claims.sub || !claims.org) return finish('failed');
+    try {
+      const redirectUri = `${APP_URL}/api/social/${platform}/callback`;
+      const result = await completeSocialOAuth(platform, req.query.code, redirectUri);
+      const encryptedAccess = encryptSocialToken(result.accessToken);
+      const encryptedRefresh = result.refreshToken ? encryptSocialToken(result.refreshToken) : null;
+      await q(`insert into social_accounts (org_id, platform, status, handle, platform_account_id, encrypted_access_token, encrypted_refresh_token, token_expires_at, granted_scopes, connected_at, disconnected_at)
+        values ($1,$2,'connected',$3,$4,$5,$6,$7,$8,now(),null)
+        on conflict (org_id, platform) do update set status='connected', handle=$3, platform_account_id=$4, encrypted_access_token=$5,
+        encrypted_refresh_token=$6, token_expires_at=$7, granted_scopes=$8, connected_at=now(), disconnected_at=null`,
+        [claims.org, platform, result.handle, result.accountId, encryptedAccess, encryptedRefresh, result.expiresAt, result.scopes]);
+      await q('insert into audit_log (org_id, actor, action, target) values ($1,$2,$3,$4)', [claims.org, 'Oliskey Lab', 'Connected social account', `${platform}: ${result.handle}`]);
+      return finish('connected');
+    } catch (error) {
+      console.error('Social OAuth failed:', platform, error instanceof Error ? error.message : 'unknown error');
+      return finish('failed');
+    }
+  }));
+  app.post('/api/social/:platform/disconnect', as('admin'), wrap(async (req, res) => {
+    const platform = req.params.platform;
+    if (!(PLATFORMS as readonly string[]).includes(platform)) throw new HttpError(404, 'Unknown platform.');
+    await q(`update social_accounts set status='not_connected', handle=null, platform_account_id=null, encrypted_access_token=null,
+      encrypted_refresh_token=null, token_expires_at=null, granted_scopes='{}', disconnected_at=now()
+      where org_id=$1 and platform=$2`, [req.ctx.orgId, platform]);
+    await q(`update post_targets set status='needs_attention', last_error='This social account was disconnected.' 
+      where org_id=$1 and platform=$2 and status='scheduled'`, [req.ctx.orgId, platform]);
+    await log(req.ctx.orgId, req.ctx.name, 'Disconnected social account', platform);
+    res.json({});
   }));
 
   // ---------- home ----------
