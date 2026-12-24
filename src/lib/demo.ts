@@ -118,6 +118,8 @@ export class DemoApi implements Api {
   async signUp(): Promise<Session> { throw new ApiError('The demo already has an account. Create your own from the Oliskey Lab sign-up page.', 400); }
   async signIn(): Promise<Session> { this.signedIn = true; return (await this.session())!; }
   async signOut() { this.signedIn = false; }
+  async forgotPassword(): Promise<{ message: string }> { throw new ApiError('Password recovery is not available in the demo. Create a real account to use it.', 400); }
+  async resetPassword(): Promise<{ message: string }> { throw new ApiError('Password recovery is not available in the demo. Create a real account to use it.', 400); }
 
   async discovery() { await pause(); return this.s.discovery; }
   async saveDiscovery(answers: DiscoveryAnswers, step: number) { this.s.discovery = { ...this.s.discovery, answers, step }; this.save(); return this.s.discovery; }
