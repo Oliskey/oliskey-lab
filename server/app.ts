@@ -533,16 +533,17 @@ export function createApp() {
     const p = z.object({ targets: z.array(z.object({
       platform: z.enum(PLATFORMS), scheduledAt: z.string().datetime({ offset: true }),
       caption: z.string().trim().max(2200), hashtags: z.array(z.string().regex(/^#[\\p{L}\\p{N}_]+$/u)).max(12).default([]),
-    })).min(1).max(7) }).safeParse(req.body);
+    })).min(1).max(200) }).safeParse(req.body);
     if (!p.success) throw new HttpError(400, 'Choose a platform and a valid future posting time for every post.');
     const post = (await q('select id,status from social_posts where id=$1 and org_id=$2', [req.params.id, req.ctx.orgId])).rows[0];
     if (!post) throw new HttpError(404, 'Post not found.');
     if (!['draft','failed','scheduled'].includes(post.status)) throw new HttpError(409, 'This post can no longer be scheduled.');
-    if (new Set(p.data.targets.map((t) => t.platform)).size !== p.data.targets.length) throw new HttpError(400, 'Choose each platform only once.');
+    const uniqueSlots = new Set(p.data.targets.map((t) => `${t.platform}|${new Date(t.scheduledAt).toISOString()}`));
+    if (uniqueSlots.size !== p.data.targets.length) throw new HttpError(400, 'The same account cannot receive the same post twice at the same time.');
     for (const target of p.data.targets) {
       if (new Date(target.scheduledAt).getTime() < Date.now() + 60_000) throw new HttpError(400, 'Choose a posting time at least one minute from now.');
-      const account = (await q('select status from social_accounts where org_id=$1 and platform=$2', [req.ctx.orgId, target.platform])).rows[0];
-      if (!account || account.status !== 'connected') throw new HttpError(409, `${target.platform} is not connected yet. Connect and approve it before scheduling posts.`);
+      const account = (await q('select status, encrypted_access_token from social_accounts where org_id=$1 and platform=$2', [req.ctx.orgId, target.platform])).rows[0];
+      if (!account || account.status !== 'connected' || !account.encrypted_access_token) throw new HttpError(409, `${target.platform} is not connected with a real account yet. Connect it before scheduling posts.`);
     }
     await tx(async (client) => {
       await client.query("delete from post_targets where org_id=$1 and post_id=$2 and status in ('scheduled','failed','needs_attention')", [req.ctx.orgId, req.params.id]);
