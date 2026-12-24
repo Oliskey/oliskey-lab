@@ -19,6 +19,7 @@ import { makeSite, makeStrategy, makeSocialCaptions } from './ai.js';
 import { fetchPage, FetchError } from './fetchSafe.js';
 import type { DiscoveryAnswers, FocusItem, Role, SiteContent } from '../shared/types.js';
 import { completeSocialOAuth, encryptSocialToken, socialAuthorizationUrl, socialPlatformConfigured, type OAuthSocialPlatform } from './socialOAuth.js';
+import { publishDueSocialTargets } from './socialPublisher.js';
 
 const SECRET = process.env.LAB_JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-only-secret-change-me');
 if (!SECRET) throw new Error('LAB_JWT_SECRET must be set in production.');
@@ -656,6 +657,12 @@ export function createApp() {
     const title = String(req.body?.title || req.params.id).slice(0, 120);
     await log(req.ctx.orgId, req.ctx.name, 'Asked Oliskey to set up an automation', title);
     res.json({});
+  }));
+  app.get('/api/internal/social-publish', wrap(async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || req.get('authorization') !== `Bearer ${secret}`) throw new HttpError(401, 'Not authorised.');
+    const result = await publishDueSocialTargets(3);
+    res.json({ ok: true, ...result });
   }));
   app.get('/api/health', wrap(async (_req, res) => { await q('select 1'); res.json({ ok: true, database: 'connected' }); }));
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found.')));
