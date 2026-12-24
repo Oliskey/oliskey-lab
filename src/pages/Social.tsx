@@ -43,7 +43,6 @@ export default function Social() {
           </li>
         ); })}
       </ul>
-      {api.demo && <p className="mt-4 text-caption text-faint">Demo: follower numbers are sample data.</p>}
 
       <Dialog open={!!pick} onClose={() => setPick(null)} title={pick ? `Connect ${PLATFORMS[pick.platform].name}` : ''}
         footer={<><button className="btn-quiet" onClick={() => setPick(null)}>Cancel</button><ActionButton busy={busy} onClick={connect}>Continue to {pick ? PLATFORMS[pick.platform].name : ''}</ActionButton></>}>
