@@ -10,7 +10,7 @@ function config(platform: OAuthSocialPlatform) {
   if (platform === 'facebook' || platform === 'instagram') return { id: process.env.META_APP_ID, secret: process.env.META_APP_SECRET };
   if (platform === 'tiktok') return { id: process.env.TIKTOK_CLIENT_KEY, secret: process.env.TIKTOK_CLIENT_SECRET };
   if (platform === 'linkedin') return { id: process.env.LINKEDIN_CLIENT_ID, secret: process.env.LINKEDIN_CLIENT_SECRET };
-  return { id: process.env.SOCIAL_GOOGLE_CLIENT_ID, secret: process.env.SOCIAL_GOOGLE_CLIENT_SECRET };
+  return { id: process.env.SOCIAL_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID, secret: process.env.SOCIAL_GOOGLE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET };
 }
 export function socialPlatformConfigured(platform: SocialPlatform): boolean {
   if (platform === 'whatsapp' || platform === 'google') return false;
@@ -75,7 +75,9 @@ export async function completeSocialOAuth(platform: OAuthSocialPlatform, code: s
       scopes: platform === 'facebook' ? ['pages_show_list','pages_read_engagement','pages_manage_posts'] : ['pages_show_list','pages_read_engagement','instagram_basic','instagram_content_publish'] };
   }
   if (platform === 'tiktok') {
-    const token = await exchangeForm('https://open.tiktokapis.com/v2/oauth/token/', { client_key: c.id, client_secret: c.secret, code, grant_type: 'authorization_code', redirect_uri: redirectUri });
+    const tokenResponse = await exchangeForm('https://open.tiktokapis.com/v2/oauth/token/', { client_key: c.id, client_secret: c.secret, code, grant_type: 'authorization_code', redirect_uri: redirectUri });
+    const token = tokenResponse.data || tokenResponse;
+    if (!token.access_token) throw new Error(tokenResponse.error?.message || 'TikTok did not return an access token.');
     const profile = await readJson('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name', { headers: { Authorization: `Bearer ${token.access_token}` } });
     const user = profile.data?.user; if (!user?.open_id) throw new Error('TikTok did not return an account ID.');
     return { accountId: user.open_id, handle: user.display_name || user.open_id, accessToken: token.access_token, refreshToken: token.refresh_token || null,
