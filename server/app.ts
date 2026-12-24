@@ -11,12 +11,12 @@ import dns from 'node:dns/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { q, tx } from './db';
-import { analyse } from '../shared/inspect';
-import { validateSite } from '../shared/generate';
-import { makeSite, makeStrategy } from './ai';
-import { fetchPage, FetchError } from './fetchSafe';
-import type { DiscoveryAnswers, FocusItem, Role, SiteContent } from '../shared/types';
+import { q, tx } from './db.js';
+import { analyse } from '../shared/inspect.js';
+import { validateSite } from '../shared/generate.js';
+import { makeSite, makeStrategy } from './ai.js';
+import { fetchPage, FetchError } from './fetchSafe.js';
+import type { DiscoveryAnswers, FocusItem, Role, SiteContent } from '../shared/types.js';
 
 const SECRET = process.env.LAB_JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-only-secret-change-me');
 if (!SECRET) throw new Error('LAB_JWT_SECRET must be set in production.');
