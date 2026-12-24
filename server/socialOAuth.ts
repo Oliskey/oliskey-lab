@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { SocialPlatform } from '../shared/types.js';
 
-export type OAuthSocialPlatform = 'facebook' | 'instagram' | 'tiktok' | 'youtube' | 'linkedin';
+export type OAuthSocialPlatform = 'facebook' | 'instagram' | 'tiktok' | 'youtube' | 'linkedin' | 'google';
 export interface SocialOAuthResult {
   accountId: string; handle: string; accessToken: string; refreshToken: string | null; expiresAt: Date | null; scopes: string[];
 }
@@ -13,7 +13,7 @@ function config(platform: OAuthSocialPlatform) {
   return { id: process.env.SOCIAL_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID, secret: process.env.SOCIAL_GOOGLE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET };
 }
 export function socialPlatformConfigured(platform: SocialPlatform): boolean {
-  if (platform === 'whatsapp' || platform === 'google') return false;
+  if (platform === 'whatsapp') return false;
   const c = config(platform as OAuthSocialPlatform);
   return !!(c.id && c.secret && process.env.SOCIAL_TOKEN_ENCRYPTION_KEY);
 }
@@ -49,8 +49,9 @@ export function socialAuthorizationUrl(platform: OAuthSocialPlatform, state: str
     const u = new URL('https://www.linkedin.com/oauth/v2/authorization');
     u.search = new URLSearchParams({ response_type: 'code', client_id: c.id, redirect_uri: redirectUri, state, scope: 'openid profile w_member_social' }).toString(); return u.toString();
   }
+  const scope = platform === 'google' ? 'openid email profile https://www.googleapis.com/auth/business.manage' : 'openid email profile https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly';
   const u = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-  u.search = new URLSearchParams({ client_id: c.id, redirect_uri: redirectUri, response_type: 'code', scope: 'openid email profile https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly', access_type: 'offline', prompt: 'consent select_account', include_granted_scopes: 'true', state }).toString(); return u.toString();
+  u.search = new URLSearchParams({ client_id: c.id, redirect_uri: redirectUri, response_type: 'code', scope, access_type: 'offline', prompt: 'consent select_account', include_granted_scopes: 'true', state }).toString(); return u.toString();
 }
 async function readJson(url: string, init?: RequestInit): Promise<any> {
   const response = await fetch(url, init); const data = await response.json().catch(() => ({}));
@@ -91,6 +92,18 @@ export async function completeSocialOAuth(platform: OAuthSocialPlatform, code: s
       expiresAt: token.expires_in ? new Date(Date.now() + token.expires_in * 1000) : null, scopes: ['openid','profile','w_member_social'] };
   }
   const token = await exchangeForm('https://oauth2.googleapis.com/token', { code, client_id: c.id, client_secret: c.secret, redirect_uri: redirectUri, grant_type: 'authorization_code' });
+  if (platform === 'google') {
+    const accounts = await readJson('https://mybusinessaccountmanagement.googleapis.com/v1/accounts', { headers: { Authorization: `Bearer ${token.access_token}` } });
+    const accountList = accounts.accounts || [];
+    if (!accountList.length) throw new Error('No Google Business Profile account was found for this Google login.');
+    if (accountList.length !== 1) throw new Error('This Google login manages more than one Business Profile account. Connect an account with one location for now.');
+    const accountName = accountList[0].name;
+    const locations = await readJson(`https://mybusinessbusinessinformation.googleapis.com/v1/${accountName}/locations?readMask=name,title&pageSize=100`, { headers: { Authorization: `Bearer ${token.access_token}` } });
+    const locationList = locations.locations || [];
+    if (locationList.length !== 1) throw new Error(locationList.length ? 'This Business Profile account has more than one location. Location selection is being added.' : 'No Google Business Profile location was found.');
+    return { accountId: locationList[0].name, handle: locationList[0].title || locationList[0].name, accessToken: token.access_token, refreshToken: token.refresh_token || null,
+      expiresAt: token.expires_in ? new Date(Date.now() + token.expires_in * 1000) : null, scopes: ['https://www.googleapis.com/auth/business.manage'] };
+  }
   const channel = await readJson('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', { headers: { Authorization: `Bearer ${token.access_token}` } });
   const item = channel.items?.[0]; if (!item?.id) throw new Error('No YouTube channel was found for this Google account.');
   return { accountId: item.id, handle: item.snippet?.title || item.id, accessToken: token.access_token, refreshToken: token.refresh_token || null,
