@@ -23,7 +23,7 @@ if (!SECRET) throw new Error('LAB_JWT_SECRET must be set in production.');
 const PROD = process.env.NODE_ENV === 'production';
 const COOKIE = 'lab_session';
 const GOOGLE_STATE_COOKIE = 'lab_google_state';
-const APP_URL = (process.env.APP_URL || 'https://lab.oliskey.com').replace(/\\/+$/, '');
+const APP_URL = (process.env.APP_URL || 'https://lab.oliskey.com').replace(/\/+$/, '');
 const googleCallbackUrl = () => `${APP_URL}/api/auth/google/callback`;
 const PLATFORMS = ['facebook', 'instagram', 'tiktok', 'youtube', 'linkedin', 'whatsapp', 'google'] as const;
 const PERMISSIONS = ['view', 'analytics', 'content', 'publish', 'repository', 'deploy', 'domain', 'release', 'full'] as const;
