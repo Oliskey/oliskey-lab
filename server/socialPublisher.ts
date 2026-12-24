@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import { isPrivateAddress } from './fetchSafe.js';
 import { q, tx } from './db/index.js';
