@@ -119,3 +119,17 @@ export interface AuditEntry { id: string; at: string; actor: string; action: str
 
 export type SocialPlatform = 'facebook' | 'instagram' | 'tiktok' | 'youtube' | 'linkedin' | 'whatsapp' | 'google';
 export interface SocialAccount { platform: SocialPlatform; status: 'not_connected' | 'awaiting_platform_approval' | 'connected'; handle?: string; followers?: number; reach?: number }
+
+export interface SocialMediaItem { url: string; type: 'image' | 'video' }
+export type SocialPostStatus = 'draft' | 'scheduled' | 'publishing' | 'published' | 'partially_published' | 'failed' | 'cancelled';
+export type SocialTargetStatus = 'scheduled' | 'publishing' | 'published' | 'failed' | 'cancelled' | 'needs_attention';
+export interface SocialPostTarget {
+  id: string; platform: SocialPlatform; accountPlatformId: string | null; caption: string; hashtags: string[];
+  scheduledAt: string; publishedAt: string | null; providerPostId: string | null; status: SocialTargetStatus;
+  attempts: number; lastError: string | null;
+}
+export interface SocialPost {
+  id: string; title: string; caption: string; media: SocialMediaItem[]; timezone: string; status: SocialPostStatus;
+  approvedAt: string | null; createdAt: string; updatedAt: string; targets: SocialPostTarget[];
+}
+export interface SocialCaptionSuggestion { platform: SocialPlatform; caption: string; hashtags: string[] }
