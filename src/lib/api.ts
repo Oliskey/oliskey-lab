@@ -12,6 +12,8 @@ export interface Api {
   signUp(input: { name: string; email: string; password: string; business: string }): Promise<Session>;
   signIn(input: { email: string; password: string }): Promise<Session>;
   signOut(): Promise<void>;
+  forgotPassword(email: string): Promise<{ message: string }>;
+  resetPassword(token: string, password: string): Promise<{ message: string }>;
 
   discovery(): Promise<Discovery>;
   saveDiscovery(answers: DiscoveryAnswers, step: number): Promise<Discovery>;
@@ -73,6 +75,8 @@ export class HttpApi implements Api {
   signUp(i: { name: string; email: string; password: string; business: string }) { return this.call<Session>('POST', '/auth/sign-up', i); }
   signIn(i: { email: string; password: string }) { return this.call<Session>('POST', '/auth/sign-in', i); }
   signOut() { return this.call<void>('POST', '/auth/sign-out'); }
+  forgotPassword(email: string) { return this.call<{ message: string }>('POST', '/auth/forgot-password', { email }); }
+  resetPassword(token: string, password: string) { return this.call<{ message: string }>('POST', '/auth/reset-password', { token, password }); }
   discovery() { return this.call<Discovery>('GET', '/discovery'); }
   saveDiscovery(answers: DiscoveryAnswers, step: number) { return this.call<Discovery>('PUT', '/discovery', { answers, step }); }
   completeDiscovery() { return this.call<Strategy>('POST', '/discovery/complete'); }
