@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { q, tx } from './db/index.js';
 import { analyse } from '../shared/inspect.js';
 import { validateSite } from '../shared/generate.js';
-import { makeSite, makeStrategy } from './ai.js';
+import { makeSite, makeStrategy, makeSocialCaptions } from './ai.js';
 import { fetchPage, FetchError } from './fetchSafe.js';
 import type { DiscoveryAnswers, FocusItem, Role, SiteContent } from '../shared/types.js';
 
@@ -475,6 +475,89 @@ export function createApp() {
     const l = (await q('update leads set status = $3 where id = $1 and org_id = $2 returning *', [req.params.id, req.ctx.orgId, p.data.status])).rows[0]; if (!l) throw new HttpError(404, 'Not found.');
     await log(req.ctx.orgId, req.ctx.name, `Marked lead as ${p.data.status}`, l.name);
     res.json(leadRow(l));
+  }));
+
+  // ---------- social content planner ----------
+  const postRow = (p: any) => ({
+    id: p.id, title: p.title, caption: p.caption, media: p.media || [], timezone: p.timezone, status: p.status,
+    approvedAt: p.approved_at, createdAt: p.created_at, updatedAt: p.updated_at,
+    targets: (p.targets || []).filter((t: any) => t.id).map((t: any) => ({
+      id: t.id, platform: t.platform, accountPlatformId: t.account_platform_id, caption: t.caption,
+      hashtags: t.hashtags || [], scheduledAt: t.scheduled_at, publishedAt: t.published_at,
+      providerPostId: t.provider_post_id, status: t.status, attempts: t.attempts, lastError: t.last_error,
+    })),
+  });
+  async function loadPost(orgId: string, postId: string) {
+    const result = await q(`select p.*,
+      coalesce(json_agg(json_build_object('id',t.id,'platform',t.platform,'account_platform_id',t.account_platform_id,
+        'caption',t.caption,'hashtags',t.hashtags,'scheduled_at',t.scheduled_at,'published_at',t.published_at,
+        'provider_post_id',t.provider_post_id,'status',t.status,'attempts',t.attempts,'last_error',t.last_error))
+        filter (where t.id is not null), '[]'::json) as targets
+      from social_posts p left join post_targets t on t.post_id = p.id and t.org_id = p.org_id
+      where p.org_id = $1 and p.id = $2 group by p.id`, [orgId, postId]);
+    return result.rows[0] ? postRow(result.rows[0]) : null;
+  }
+  app.get('/api/posts', as(), wrap(async (req, res) => {
+    const rows = await q(`select p.*,
+      coalesce(json_agg(json_build_object('id',t.id,'platform',t.platform,'account_platform_id',t.account_platform_id,
+        'caption',t.caption,'hashtags',t.hashtags,'scheduled_at',t.scheduled_at,'published_at',t.published_at,
+        'provider_post_id',t.provider_post_id,'status',t.status,'attempts',t.attempts,'last_error',t.last_error))
+        filter (where t.id is not null), '[]'::json) as targets
+      from social_posts p left join post_targets t on t.post_id = p.id and t.org_id = p.org_id
+      where p.org_id = $1 group by p.id order by p.created_at desc limit 100`, [req.ctx.orgId]);
+    res.json(rows.rows.map(postRow));
+  }));
+  app.post('/api/posts', as('editor'), wrap(async (req, res) => {
+    const p = z.object({
+      title: z.string().trim().max(120).default(''), caption: z.string().trim().max(2200).default(''),
+      media: z.array(z.object({ url: z.string().url().max(2000), type: z.enum(['image','video']) })).max(10).default([]),
+      timezone: z.string().trim().min(1).max(80).default('Africa/Lagos'),
+    }).safeParse(req.body);
+    if (!p.success) throw new HttpError(400, 'Check the post details and try again.');
+    const row = (await q(`insert into social_posts (org_id,created_by,title,caption,media,timezone)
+      values ($1,$2,$3,$4,$5::jsonb,$6) returning id`,
+      [req.ctx.orgId, req.ctx.userId, p.data.title, p.data.caption, JSON.stringify(p.data.media), p.data.timezone])).rows[0];
+    await log(req.ctx.orgId, req.ctx.name, 'Created a social post draft', p.data.title || 'Untitled post');
+    res.status(201).json(await loadPost(req.ctx.orgId, row.id));
+  }));
+  app.post('/api/posts/captions', as('editor'), wrap(async (req, res) => {
+    const p = z.object({ caption: z.string().trim().min(5).max(1800), platforms: z.array(z.enum(PLATFORMS)).min(1).max(7) }).safeParse(req.body);
+    if (!p.success) throw new HttpError(400, 'Add a draft caption and choose at least one platform.');
+    try { res.json(await makeSocialCaptions({ business: req.ctx.orgName, caption: p.data.caption, platforms: p.data.platforms })); }
+    catch (e) { throw new HttpError(503, (e as Error).message || 'AI captions are not available right now.'); }
+  }));
+  app.post('/api/posts/:id/schedule', as('editor'), wrap(async (req, res) => {
+    if (!isUuid(req.params.id)) throw new HttpError(404, 'Not found.');
+    const p = z.object({ targets: z.array(z.object({
+      platform: z.enum(PLATFORMS), scheduledAt: z.string().datetime({ offset: true }),
+      caption: z.string().trim().max(2200), hashtags: z.array(z.string().regex(/^#[\\p{L}\\p{N}_]+$/u)).max(12).default([]),
+    })).min(1).max(7) }).safeParse(req.body);
+    if (!p.success) throw new HttpError(400, 'Choose a platform and a valid future posting time for every post.');
+    const post = (await q('select id,status from social_posts where id=$1 and org_id=$2', [req.params.id, req.ctx.orgId])).rows[0];
+    if (!post) throw new HttpError(404, 'Post not found.');
+    if (!['draft','failed','scheduled'].includes(post.status)) throw new HttpError(409, 'This post can no longer be scheduled.');
+    if (new Set(p.data.targets.map((t) => t.platform)).size !== p.data.targets.length) throw new HttpError(400, 'Choose each platform only once.');
+    for (const target of p.data.targets) {
+      if (new Date(target.scheduledAt).getTime() < Date.now() + 60_000) throw new HttpError(400, 'Choose a posting time at least one minute from now.');
+      const account = (await q('select status from social_accounts where org_id=$1 and platform=$2', [req.ctx.orgId, target.platform])).rows[0];
+      if (!account || account.status !== 'connected') throw new HttpError(409, `${target.platform} is not connected yet. Connect and approve it before scheduling posts.`);
+    }
+    await tx(async (client) => {
+      await client.query("delete from post_targets where org_id=$1 and post_id=$2 and status in ('scheduled','failed','needs_attention')", [req.ctx.orgId, req.params.id]);
+      for (const target of p.data.targets) await client.query(`insert into post_targets (org_id,post_id,platform,caption,hashtags,scheduled_at)
+        values ($1,$2,$3,$4,$5,$6)`, [req.ctx.orgId, req.params.id, target.platform, target.caption, target.hashtags, target.scheduledAt]);
+      await client.query("update social_posts set status='scheduled', approved_at=now() where id=$1 and org_id=$2", [req.params.id, req.ctx.orgId]);
+    });
+    await log(req.ctx.orgId, req.ctx.name, 'Scheduled a social post', req.params.id);
+    res.json(await loadPost(req.ctx.orgId, req.params.id));
+  }));
+  app.post('/api/posts/:id/cancel', as('editor'), wrap(async (req, res) => {
+    if (!isUuid(req.params.id)) throw new HttpError(404, 'Not found.');
+    const row = (await q("update social_posts set status='cancelled' where id=$1 and org_id=$2 and status in ('draft','scheduled','failed') returning id", [req.params.id, req.ctx.orgId])).rows[0];
+    if (!row) throw new HttpError(404, 'Post not found or it can no longer be cancelled.');
+    await q("update post_targets set status='cancelled' where post_id=$1 and org_id=$2 and status='scheduled'", [req.params.id, req.ctx.orgId]);
+    await log(req.ctx.orgId, req.ctx.name, 'Cancelled a scheduled social post', req.params.id);
+    res.json(await loadPost(req.ctx.orgId, req.params.id));
   }));
 
   // ---------- social ----------
