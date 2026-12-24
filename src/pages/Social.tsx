@@ -1,58 +1,93 @@
-import { useState } from 'react';
-import { Check, Lock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Link2Off, ShieldCheck } from 'lucide-react';
 import { useApp } from '../app/context';
-import { ActionButton, Badge, Dialog, ErrorState, LoadingBlock, PageHeader, useLoad, useToast } from '../components/ui';
+import { ActionButton, Badge, ErrorState, LoadingBlock, PageHeader, useLoad, useToast } from '../components/ui';
 import { PLATFORMS } from './Grow';
 import { BrandTile } from '../components/icons';
 import type { SocialAccount, SocialPlatform } from '../../shared/types';
 
-const ASKS: Record<SocialPlatform, string[]> = {
-  facebook: ['Read your Page’s posts, comments and results', 'Publish posts you approve'], instagram: ['Read your business account’s posts and results', 'Publish posts you approve', 'Read and reply to direct messages'],
-  tiktok: ['Read your videos and results', 'Upload videos you approve'], youtube: ['Read your channel’s videos and results', 'Upload videos you approve'],
-  linkedin: ['Read your company page results', 'Publish posts you approve'], whatsapp: ['Send and receive messages from your business number'], google: ['Read your Maps listing and reviews', 'Reply to reviews you approve'],
+const OAUTH_PLATFORMS: SocialPlatform[] = ['facebook','instagram','tiktok','youtube','linkedin'];
+const NOTES: Partial<Record<SocialPlatform,string>> = {
+  facebook: 'Connect a Facebook Page you manage. Personal profile publishing is not supported.',
+  instagram: 'Connect an Instagram professional account linked to a Facebook Page.',
+  tiktok: 'Connect your TikTok account. Direct publishing depends on TikTok approval and account privacy choices.',
+  youtube: 'Connect your YouTube channel. Video uploads need a supported video file and Google API approval.',
+  linkedin: 'Connect your LinkedIn member account. Company Page publishing needs extra LinkedIn permission.',
+  whatsapp: 'WhatsApp Business is for customer messages, not public feed posts. It will be handled as a messaging connection.',
+  google: 'Google Business Profile supports local business updates, but it needs a separate approved Google Business Profile API connection.',
 };
 
-/** Social media accounts: connected through each platform's own sign-in, never with a password typed into Lab. */
 export default function Social() {
   const { api } = useApp();
   const toast = useToast();
   const { data, error, loading, reload, set } = useLoad(() => api.social(), [api]);
-  const [pick, setPick] = useState<SocialAccount | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('social');
+    const platform = params.get('platform') || '';
+    const err = params.get('error');
+    if (status === 'connected') toast(`${platform} account connected successfully.`);
+    else if (status === 'failed') toast(`Could not connect ${platform}. Check the platform app settings and try again.`, 'bad');
+    else if (err === 'not_configured') toast(`${platform} connection is not configured yet. OLISKEY needs the platform developer keys first.`, 'bad');
+    else if (err === 'unsupported') toast(`${platform} is not available for automatic feed publishing.`, 'bad');
+    else if (err) toast(`Could not start the ${platform} connection.`, 'bad');
+    if (status || err) window.history.replaceState({}, '', '/app/social');
+  }, [toast]);
+
   if (loading) return <LoadingBlock rows={5} />;
   if (error || !data) return <ErrorState message={error || ''} onRetry={reload} />;
-  const connect = async () => {
-    if (!pick) return; setBusy(true);
-    try { const a = await api.requestSocial(pick.platform); set(data.map((x) => (x.platform === a.platform ? a : x))); setPick(null); toast(`${PLATFORMS[a.platform].name} is waiting for the platform’s approval of Oliskey Lab.`); }
-    catch (e) { toast((e as Error).message, 'bad'); } finally { setBusy(false); }
+
+  const connect = (platform: SocialPlatform) => {
+    if (!OAUTH_PLATFORMS.includes(platform)) return;
+    setBusy(platform);
+    window.location.assign(`/api/social/${platform}/connect`);
   };
+  const disconnect = async (platform: SocialPlatform) => {
+    if (!window.confirm(`Disconnect ${PLATFORMS[platform].name}? Scheduled posts for this account will need attention.`)) return;
+    setBusy(platform);
+    try {
+      await api.disconnectSocial(platform);
+      set(data.map((account) => account.platform === platform ? { ...account, status: 'not_connected', handle: undefined } : account));
+      toast(`${PLATFORMS[platform].name} disconnected.`);
+    } catch (e) { toast((e as Error).message, 'bad'); }
+    finally { setBusy(null); }
+  };
+
   return (
     <div className="enter">
-      <PageHeader title="Social media accounts" lead="Connect each account through the platform’s own sign-in. You choose what Lab may do, and you can disconnect at any time." />
-      <ul className="mt-6 grid gap-3 md:grid-cols-2 grid-cols-1">
-        {data.map((s) => { const P = PLATFORMS[s.platform]; return (
-          <li key={s.platform} className="card flex items-center gap-4 p-4">
-            <BrandTile platform={s.platform} size={48} muted={s.status !== 'connected'} />
-            <div className="min-w-0 flex-1">
-              <p className="text-[16px] font-semibold">{P.name}</p>
-              <p className="truncate text-caption text-muted">{s.status === 'connected' ? `${s.handle}${s.followers ? ` · ${s.followers.toLocaleString()} followers` : ''}` : s.status === 'awaiting_platform_approval' ? 'Waiting for the platform to approve Oliskey Lab' : 'Not connected'}</p>
-            </div>
-            {s.status === 'connected' ? <Badge tone="good"><Check size={13} aria-hidden="true" />Connected</Badge>
-              : s.status === 'awaiting_platform_approval' ? <Badge tone="warn">Pending</Badge>
-                : <button className="btn-secondary btn-sm" onClick={() => setPick(s)}>Connect</button>}
-          </li>
-        ); })}
+      <PageHeader title="Social media accounts" lead="Connect real business accounts through each platform's own secure sign-in. OLISKEY never asks for your social media password." />
+      <div className="mt-5 flex gap-3 rounded-card border border-line bg-surface p-4">
+        <ShieldCheck size={21} className="mt-0.5 shrink-0 text-good" />
+        <div><p className="text-small font-semibold">Your account stays yours</p><p className="mt-1 text-caption text-muted">You choose the permissions. Tokens are encrypted before they are saved. Disconnecting stops future scheduled posts to that account.</p></div>
+      </div>
+      <ul className="mt-5 grid gap-3 md:grid-cols-2 grid-cols-1">
+        {data.map((account: SocialAccount) => {
+          const name = PLATFORMS[account.platform].name;
+          const supported = OAUTH_PLATFORMS.includes(account.platform);
+          const connected = account.status === 'connected';
+          return (
+            <li key={account.platform} className="card flex items-start gap-4 p-4">
+              <BrandTile platform={account.platform} size={48} muted={!connected} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2"><p className="text-[16px] font-semibold">{name}</p>
+                  {connected ? <Badge tone="good"><Check size={13} aria-hidden="true" />Connected</Badge> : <Badge tone="neutral">{supported ? 'Not connected' : 'Separate setup'}</Badge>}
+                </div>
+                <p className="mt-1 break-words text-caption text-muted">{connected ? account.handle || 'Account connected' : NOTES[account.platform]}</p>
+                <div className="mt-3">
+                  {connected
+                    ? <ActionButton busy={busy === account.platform} variant="secondary" onClick={() => disconnect(account.platform)}><Link2Off size={15}/> Disconnect</ActionButton>
+                    : supported
+                      ? <ActionButton busy={busy === account.platform} onClick={() => connect(account.platform)}>Connect {name}</ActionButton>
+                      : <p className="text-caption text-muted">Not available for scheduled feed posts yet.</p>}
+                </div>
+              </div>
+            </li>
+          );
+        })}
       </ul>
-
-      <Dialog open={!!pick} onClose={() => setPick(null)} title={pick ? `Connect ${PLATFORMS[pick.platform].name}` : ''}
-        footer={<><button className="btn-quiet" onClick={() => setPick(null)}>Cancel</button><ActionButton busy={busy} onClick={connect}>Continue to {pick ? PLATFORMS[pick.platform].name : ''}</ActionButton></>}>
-        {pick && (<>
-          <p className="text-body">You will sign in on {PLATFORMS[pick.platform].name}’s own page and choose your business account. Oliskey Lab will ask to:</p>
-          <ul className="mt-3 space-y-2">{ASKS[pick.platform].map((a) => <li key={a} className="flex gap-2 text-small"><Check size={17} className="mt-0.5 shrink-0 text-good" aria-hidden="true" />{a}</li>)}</ul>
-          <p className="mt-4 flex gap-2 rounded-field bg-surface p-3.5 text-caption text-muted"><Lock size={15} className="mt-0.5 shrink-0" aria-hidden="true" />Lab never sees your password, and nothing is posted without your approval.</p>
-          <p className="mt-3 text-caption text-muted">Before live connections open, each platform reviews Oliskey Lab. Until then your request is saved and you are told the moment it can complete.</p>
-        </>)}
-      </Dialog>
+      <p className="mt-5 text-caption text-muted">A platform may require OLISKEY Lab to pass its app review before real customers can connect. TikTok also requires an approved Direct Post setup. A connection will only show as connected after the platform returns a real account and access token.</p>
     </div>
   );
 }
