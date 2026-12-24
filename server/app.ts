@@ -186,7 +186,7 @@ export function createApp() {
     const state = String(req.query.state || '');
     const expected = String(req.cookies?.[GOOGLE_STATE_COOKIE] || '');
     res.clearCookie(GOOGLE_STATE_COOKIE, { path: '/api/auth/google', secure: PROD, sameSite: 'lax' });
-    if (!state || !expected || !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(expected))) return res.redirect(`${APP_URL}/sign-in?error=google`);
+    if (!state || !expected || state.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(expected))) return res.redirect(`${APP_URL}/sign-in?error=google`);
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || typeof req.query.code !== 'string') return res.redirect(`${APP_URL}/sign-in?error=google_not_configured`);
     const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
