@@ -5,7 +5,7 @@ export type OAuthSocialPlatform = 'facebook' | 'instagram' | 'tiktok' | 'youtube
 export interface SocialOAuthResult {
   accountId: string; handle: string; accessToken: string; refreshToken: string | null; expiresAt: Date | null; scopes: string[];
 }
-const META_VERSION = process.env.META_GRAPH_VERSION || 'v26.0';
+const META_VERSION = process.env.META_GRAPH_VERSION || 'v27.0';
 function config(platform: OAuthSocialPlatform) {
   if (platform === 'facebook' || platform === 'instagram') return { id: process.env.META_APP_ID, secret: process.env.META_APP_SECRET };
   if (platform === 'tiktok') return { id: process.env.TIKTOK_CLIENT_KEY, secret: process.env.TIKTOK_CLIENT_SECRET };
@@ -101,7 +101,7 @@ export async function completeSocialOAuth(platform: OAuthSocialPlatform, code: s
     const locations = await readJson(`https://mybusinessbusinessinformation.googleapis.com/v1/${accountName}/locations?readMask=name,title&pageSize=100`, { headers: { Authorization: `Bearer ${token.access_token}` } });
     const locationList = locations.locations || [];
     if (locationList.length !== 1) throw new Error(locationList.length ? 'This Business Profile account has more than one location. Location selection is being added.' : 'No Google Business Profile location was found.');
-    return { accountId: locationList[0].name, handle: locationList[0].title || locationList[0].name, accessToken: token.access_token, refreshToken: token.refresh_token || null,
+    return { accountId: `${accountName}/${locationList[0].name}`, handle: locationList[0].title || locationList[0].name, accessToken: token.access_token, refreshToken: token.refresh_token || null,
       expiresAt: token.expires_in ? new Date(Date.now() + token.expires_in * 1000) : null, scopes: ['https://www.googleapis.com/auth/business.manage'] };
   }
   const channel = await readJson('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', { headers: { Authorization: `Bearer ${token.access_token}` } });
