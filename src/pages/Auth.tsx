@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ActionButton, Field, Logo } from '../components/ui';
+import { InstallAppButton } from '../components/InstallApp';
 import { DEMO_ONLY, useApp } from '../app/context';
 
 const Frame: React.FC<{ title: string; lead: string; children: React.ReactNode; foot: React.ReactNode }> = ({ title, lead, children, foot }) => (
   <div className="flex min-h-screen flex-col bg-surface">
-    <header className="page-x flex h-16 items-center justify-between"><Link to="/" aria-label="Oliskey Lab"><Logo /></Link><a href="/api/auth/google" className="btn-quiet btn-sm">Continue with Google</a></header>
+    <header className="page-x flex h-16 items-center justify-between"><Link to="/" aria-label="Oliskey Lab"><Logo /></Link><div className="flex items-center gap-2"><InstallAppButton compact /><a href="/api/auth/google" className="btn-quiet btn-sm">Continue with Google</a></div></header>
     <main className="flex flex-1 items-start justify-center px-4 pb-16 pt-6 sm:pt-14">
       <div className="panel w-full max-w-form p-6 sm:p-8">
         <h1 className="text-[26px] font-bold tracking-tight">{title}</h1>
