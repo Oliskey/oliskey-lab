@@ -129,21 +129,23 @@ export function createApp() {
 
   const socket = tls.connect({ host: 'smtp.gmail.com', port: 465, servername: 'smtp.gmail.com' });
   socket.setTimeout(15000);
-  let buffer = '';
-  const waitReply = async () => new Promise<string>((resolve, reject) => {
-    let collected = '';
-    const cleanup = () => { socket.off('data', onData); socket.off('error', onError); socket.off('timeout', onTimeout); };
-    const onData = (chunk: Buffer) => {
-      collected += chunk.toString('utf8');
-      const lines = collected.split(/\\r?\\n/).filter(Boolean);
-      if (!lines.length) return;
-      const code = lines[0].slice(0, 3);
-      if (lines.some((line) => line.startsWith(code + ' '))) { cleanup(); resolve(collected); }
-    };
-    const onError = (error: Error) => { cleanup(); reject(error); };
-    const onTimeout = () => { cleanup(); reject(new Error('Gmail SMTP connection timed out.')); };
-    socket.on('data', onData); socket.once('error', onError); socket.once('timeout', onTimeout);
-    if (buffer) { const saved = buffer; buffer = ''; onData(Buffer.from(saved)); }
+  let smtpBuffer = '';
+  const waiters: Array<(reply: string) => void> = [];
+  const flushReplies = () => {
+    while (waiters.length) {
+      const match = smtpBuffer.match(/^(\\d{3})[ -][^\\r\\n]*(?:\\r?\\n)(?:[\\s\\S]*?^\\1 [^\\r\\n]*(?:\\r?\\n))/m);
+      if (!match || match.index !== 0) return;
+      smtpBuffer = smtpBuffer.slice(match[0].length);
+      waiters.shift()?.(match[0]);
+    }
+  };
+  socket.on('data', (chunk: Buffer) => { smtpBuffer += chunk.toString('utf8'); flushReplies(); });
+  const waitReply = () => new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => { socket.off('error', onError); reject(new Error('Gmail SMTP response timed out.')); }, 15000);
+    const onError = (error: Error) => { clearTimeout(timer); reject(error); };
+    socket.once('error', onError);
+    waiters.push((reply) => { clearTimeout(timer); socket.off('error', onError); resolve(reply); });
+    flushReplies();
   });
   const command = async (value: string, expected: number) => {
     socket.write(value + '\\r\\n');
@@ -153,7 +155,7 @@ export function createApp() {
   };
   try {
     await new Promise<void>((resolve, reject) => {
-      socket.once('secureConnect', resolve); socket.once('error', reject); socket.once('timeout', () => reject(new Error('Gmail SMTP connection timed out.')));
+      socket.once('secureConnect', resolve); socket.once('error', reject);
     });
     const greeting = await waitReply();
     if (!greeting.startsWith('220')) throw new Error('Gmail SMTP greeting failed.');
@@ -165,12 +167,11 @@ export function createApp() {
     await command('RCPT TO:<' + to + '>', 250);
     await command('DATA', 354);
     const safeName = name.replace(/[&<>"\\r\\n]/g, '').slice(0, 80);
-    const subject = 'Reset your OLISKEY Lab password';
     const html = '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#14213d"><h2>Reset your password</h2><p>Hello ' + safeName + ',</p><p>We received a request to reset your OLISKEY Lab password. This link expires in 30 minutes and can only be used once.</p><p><a href="' + link + '" style="display:inline-block;background:#155eef;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Reset password</a></p><p>If you did not request this, you can ignore this email.</p></div>';
     const message = [
       'From: OLISKEY Lab <' + user + '>',
       'To: <' + to + '>',
-      'Subject: ' + subject,
+      'Subject: Reset your OLISKEY Lab password',
       'MIME-Version: 1.0',
       'Content-Type: text/html; charset=UTF-8',
       'Content-Transfer-Encoding: 8bit',
