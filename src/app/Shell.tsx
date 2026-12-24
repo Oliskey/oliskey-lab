@@ -1,9 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Moon, RotateCcw, Sun } from 'lucide-react';
-import { Logo, useToast } from '../components/ui';
+import { LogOut, Moon, Sun } from 'lucide-react';
+import { Logo } from '../components/ui';
 import { HUBS, NAV, hubOf } from './nav';
-import { DEMO_ONLY, getDemoApi, useApp } from './context';
+import { useApp } from './context';
 import { TabBar } from './TabBar';
 import { useLiquidGlass, useSlidingDrop } from '../lib/liquid';
 import { InstallAppButton } from '../components/InstallApp';
@@ -20,17 +20,15 @@ export function useTheme() {
  *  tablets (768–1279): a floating glass rail on the left; the selected hub is a vivid accent drop that slides;
  *  computers (>= 1280): a floating glass sidebar with the hubs and every feature by group, same sliding accent drop. */
 export const Shell: React.FC = () => {
-  const { api, session, leaveDemo, refresh } = useApp();
+  const { api, session, refresh } = useApp();
   const { dark, toggle } = useTheme();
   const nav = useNavigate();
   const loc = useLocation();
-  const toast = useToast();
   const hub = hubOf(loc.pathname);
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
-  const signOut = async () => { if (api.demo) { leaveDemo(); nav('/'); return; } await api.signOut(); await refresh(); nav('/sign-in'); };
-  const resetDemo = async () => { getDemoApi().reset(); await refresh(); toast('The demo is back to its starting point.'); nav('/app'); };
+  const signOut = async () => { await api.signOut(); await refresh(); nav('/sign-in'); };
   const groups = ['Build and connect', 'Grow', 'Run', 'Account'] as const;
-  const top = api.demo ? 38 : 0;
+  const top = 0;
 
   const railRef = useRef<HTMLDivElement>(null);
   const railDrop = useSlidingDrop<HTMLSpanElement>(railRef, '[aria-current="page"]', hub);
@@ -42,19 +40,6 @@ export const Shell: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-surface">
-      {api.demo && (
-        <div className="relative z-50 bg-[#0A1A3A] text-white dark:border-b dark:border-line dark:bg-raised-2">
-          <div className="flex min-h-[38px] items-center justify-between gap-x-4 gap-y-1 px-4 py-1.5 text-caption md:pl-[112px] xl:pl-[290px]">
-            <p><span className="font-semibold">Demo</span><span className="hidden sm:inline"> · a sample business. Everything works; nothing leaves your browser.</span><span className="sm:hidden"> · sample business</span></p>
-            <div className="flex items-center gap-1">
-              <button onClick={resetDemo} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-control px-3 font-semibold hover:bg-white/10"><RotateCcw size={14} aria-hidden="true" />Reset</button>
-              {DEMO_ONLY ? <a href="/contact" className="inline-flex min-h-[32px] items-center rounded-control bg-white px-3 font-semibold text-black">Talk to us</a>
-                : <Link to="/sign-up" onClick={leaveDemo} className="inline-flex min-h-[32px] items-center rounded-control bg-white px-3 font-semibold text-black">Create account</Link>}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* computers: floating glass sidebar */}
       <aside className="fixed left-3 z-30 hidden w-[262px] xl:block" style={{ top: top + 12, bottom: 12 }}>
         <div ref={sideGlass} className="lg inset-0 !rounded-[28px]" aria-hidden="true" />
@@ -87,7 +72,7 @@ export const Shell: React.FC = () => {
             </div>
             <div className="mt-2 flex gap-1">
               <button className="icon-btn" onClick={toggle} aria-label={dark ? 'Use light mode' : 'Use dark mode'}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-              <button className="btn-quiet btn-sm flex-1 justify-start" onClick={signOut}><LogOut size={16} aria-hidden="true" />{api.demo ? 'Leave demo' : 'Sign out'}</button>
+              <button className="btn-quiet btn-sm flex-1 justify-start" onClick={signOut}><LogOut size={16} aria-hidden="true" />Sign out</button>
             </div>
           </div>
         </div>
