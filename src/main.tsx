@@ -26,6 +26,7 @@ const Build = lazy(() => import('./pages/Build'));
 const Grow = lazy(() => import('./pages/Grow'));
 const More = lazy(() => import('./pages/More'));
 const Automation = lazy(() => import('./pages/Automation'));
+const Planner = lazy(() => import('./pages/Planner'));
 
 /** Areas of the app need a signed-in session (a real account or the demo). */
 const Private: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -77,6 +78,7 @@ const router = createBrowserRouter(createRoutesFromElements(
         <Route path="control/:productId" element={<Product />} />
         <Route path="customers" element={<Customers />} />
         <Route path="social" element={<Social />} />
+        <Route path="planner" element={<Planner />} />
         <Route path="access" element={<Access />} />
         <Route path=":module" element={<Module />} />
       </Route>
