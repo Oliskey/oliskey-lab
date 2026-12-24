@@ -25,6 +25,7 @@ export default function Grow() {
   return (
     <div className="enter">
       <HubHeader title="Grow Your Customers" lead="Marketing, social media and ads in one place." />
+      <div className="mt-5"><Link to="/app/planner" className="card flex items-center justify-between gap-4 p-4 transition hover:-translate-y-0.5"><div><p className="font-semibold">Weekly post planner</p><p className="mt-1 text-small text-muted">Create posts, write platform captions and plan when they should go out.</p></div><span className="btn-primary btn-sm">Plan posts</span></Link></div>
       <div className="mt-5"><Segmented label="Grow" value={tab} onChange={setTab} options={[{ v: 'social', l: 'Social' }, { v: 'ads', l: 'Ads' }, { v: 'content', l: 'Content' }, { v: 'campaigns', l: 'Campaigns' }]} /></div>
 
       {tab === 'social' && (
