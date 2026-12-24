@@ -49,6 +49,6 @@ export async function makeSocialCaptions(input: { business: string; caption: str
   return platforms.map((platform) => {
     const item = (raw as any[]).find((x) => x?.platform === platform);
     if (!item || typeof item.caption !== 'string') throw new Error('The caption service did not return every platform version. Try again.');
-    return { platform, caption: item.caption.slice(0, 2200), hashtags: Array.isArray(item.hashtags) ? item.hashtags.filter((x) => typeof x === 'string' && /^#[\\p{L}\\p{N}_]+$/u.test(x)).slice(0, 12) : [] };
+    return { platform, caption: item.caption.slice(0, 2200), hashtags: Array.isArray(item.hashtags) ? item.hashtags.filter((x: unknown): x is string => typeof x === 'string' && /^#[\\p{L}\\p{N}_]+$/u.test(x)).slice(0, 12) : [] };
   });
 }
