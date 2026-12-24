@@ -6,10 +6,8 @@ import { Badge, ErrorState, LoadingBlock, PageHeader, useLoad, useToast } from '
 import { PLATFORMS } from './Grow';
 import type { SocialCaptionSuggestion, SocialPlatform, SocialPost } from '../../shared/types';
 
-const localDateTime = (date: Date) => {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
+const WEEK_DAYS = [{ value: 1, label: 'Mon' }, { value: 2, label: 'Tue' }, { value: 3, label: 'Wed' }, { value: 4, label: 'Thu' }, { value: 5, label: 'Fri' }, { value: 6, label: 'Sat' }, { value: 0, label: 'Sun' }];
+const POSTING_PLATFORMS: SocialPlatform[] = ['facebook','instagram','tiktok','youtube','linkedin'];
 const when = (value: string, timezone: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value));
 
 export default function Planner() {
@@ -21,12 +19,13 @@ export default function Planner() {
   const [caption, setCaption] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
   const [mediaType, setMediaType] = useState<'image'|'video'>('image');
-  const [scheduledAt, setScheduledAt] = useState(() => localDateTime(new Date(Date.now() + 60 * 60 * 1000)));
+  const [days, setDays] = useState<number[]>([1,2,3,4,5]);
+  const [times, setTimes] = useState<string[]>(['09:00','13:00','18:00']);
   const [selected, setSelected] = useState<SocialPlatform[]>([]);
   const [suggestions, setSuggestions] = useState<SocialCaptionSuggestion[]>([]);
   const [busy, setBusy] = useState(false);
   const timezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Lagos', []);
-  const connected = (accounts || []).filter((a) => a.status === 'connected');
+  const connected = (accounts || []).filter((a) => a.status === 'connected' && POSTING_PLATFORMS.includes(a.platform));
 
   const toggle = (platform: SocialPlatform) => {
     setSelected((current) => current.includes(platform) ? current.filter((p) => p !== platform) : [...current, platform]);
@@ -56,14 +55,23 @@ export default function Planner() {
   const schedule = async () => {
     if (!caption.trim()) { toast('Write the post caption first.', 'bad'); return; }
     if (!selected.length) { toast('Choose at least one connected account.', 'bad'); return; }
-    const time = new Date(scheduledAt);
-    if (Number.isNaN(time.getTime()) || time.getTime() < Date.now() + 60_000) { toast('Choose a future posting time.', 'bad'); return; }
+    if (!days.length || !times.length) { toast('Choose at least one day and one posting time.', 'bad'); return; }
+    const now = new Date();
+    const slots = days.flatMap((day) => times.map((clock) => {
+      const [hour, minute] = clock.split(':').map(Number);
+      const delta = (day - now.getDay() + 7) % 7;
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + delta, hour, minute, 0, 0);
+      if (date.getTime() < now.getTime() + 60_000) date.setDate(date.getDate() + 7);
+      return date;
+    }));
+    const targetsCount = slots.length * selected.length;
+    if (targetsCount > 200) { toast('This schedule is too large. Use fewer days, times or accounts for one post.', 'bad'); return; }
     setBusy(true);
     try {
       const created = await api.createPost({ title, caption, media: mediaUrl.trim() ? [{ url: mediaUrl.trim(), type: mediaType }] : [], timezone });
-      const targets = selected.map((platform) => {
+      const targets = selected.flatMap((platform) => {
         const suggestion = suggestions.find((x) => x.platform === platform);
-        return { platform, scheduledAt: time.toISOString(), caption: suggestion?.caption || caption, hashtags: suggestion?.hashtags || [] };
+        return slots.map((slot) => ({ platform, scheduledAt: slot.toISOString(), caption: suggestion?.caption || caption, hashtags: suggestion?.hashtags || [] }));
       });
       const scheduled = await api.schedulePost(created.id, targets);
       setPosts([scheduled, ...(posts || [])]);
@@ -106,24 +114,40 @@ export default function Planner() {
           <p className="text-small font-semibold">Where should this post go?</p>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {accounts.map((account) => {
-              const isConnected = account.status === 'connected';
+              const isConnected = account.status === 'connected' && POSTING_PLATFORMS.includes(account.platform);
               const active = selected.includes(account.platform);
               return <label key={account.platform} className={`flex items-center gap-2 rounded-control border p-3 text-small ${active ? 'border-accent bg-accent/10' : 'border-line'} ${!isConnected ? 'opacity-55' : 'cursor-pointer'}`}>
                 <input type="checkbox" checked={active} disabled={!isConnected} onChange={() => toggle(account.platform)}/>
                 <span>{PLATFORMS[account.platform].name}</span>
-                {!isConnected && <span className="ml-auto text-[10px] text-muted">Not connected</span>}
+                {!isConnected && <span className="ml-auto text-[10px] text-muted">{POSTING_PLATFORMS.includes(account.platform) ? 'Not connected' : 'Not a feed channel'}</span>}
               </label>;
             })}
           </div>
-          {!connected.length && <p className="mt-3 rounded-control bg-surface p-3 text-caption text-muted">You have no connected social accounts yet. <Link className="font-semibold text-accent-ink underline" to="/app/social">Connect your accounts</Link> first. Automatic publishing will remain off until each platform connection is approved.</p>}
+          {!connected.length && <p className="mt-3 rounded-control bg-surface p-3 text-caption text-muted">You have no real publishing accounts connected yet. <Link className="font-semibold text-accent-ink underline" to="/app/social">Connect your accounts</Link> first.</p>}
         </div>
-        <div className="mt-5 flex flex-wrap items-end gap-3">
-          <div className="min-w-[220px] flex-1">
-            <label className="block text-small font-semibold" htmlFor="post-time">Posting date and time</label>
-            <input id="post-time" type="datetime-local" className="field mt-1 w-full" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)}/>
-            <p className="mt-1 text-caption text-muted">Your device timezone: {timezone}</p>
+        <div className="mt-5">
+          <p className="text-small font-semibold">Which days should OLISKEY post?</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {WEEK_DAYS.map((day) => <label key={day.value} className={`rounded-control border px-3 py-2 text-small ${days.includes(day.value) ? 'border-accent bg-accent/10' : 'border-line'} cursor-pointer`}>
+              <input className="mr-2" type="checkbox" checked={days.includes(day.value)} onChange={() => setDays((current) => current.includes(day.value) ? current.filter((x) => x !== day.value) : [...current, day.value])}/>{day.label}
+            </label>)}
+            <button className="btn-quiet btn-sm" type="button" onClick={() => setDays(days.length === 7 ? [] : [1,2,3,4,5,6,0])}>{days.length === 7 ? 'Clear days' : 'Every day'}</button>
           </div>
+        </div>
+        <div className="mt-4">
+          <p className="text-small font-semibold">What time should each post go out?</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {times.map((time, index) => <div key={index} className="flex items-center gap-1">
+              <input aria-label={`Posting time ${index + 1}`} type="time" className="field" value={time} onChange={(e) => setTimes((current) => current.map((x, i) => i === index ? e.target.value : x))}/>
+              <button className="btn-quiet btn-sm" type="button" aria-label="Remove time" onClick={() => setTimes((current) => current.filter((_, i) => i !== index))}>×</button>
+            </div>)}
+            <button className="btn-secondary btn-sm" type="button" disabled={times.length >= 12} onClick={() => setTimes((current) => [...current, '16:00'])}>Add time</button>
+          </div>
+          <p className="mt-2 text-caption text-muted">Timezone: {timezone}. These days and times repeat every week until you change the schedule. Each selected post will be sent to every selected account at each slot.</p>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <button className="btn-secondary btn-sm" disabled={busy || !caption.trim() || !selected.length} onClick={generate}><Sparkles size={16}/> Create captions and hashtags</button>
+          <span className="text-caption text-muted">{days.length * times.length * selected.length} platform posts planned per week</span>
         </div>
         {suggestions.length > 0 && <div className="mt-4 space-y-3 rounded-control bg-surface p-4">
           <p className="text-small font-semibold">AI suggestions — review before scheduling</p>
@@ -146,7 +170,7 @@ export default function Planner() {
             {['draft','scheduled','failed'].includes(post.status) && <button className="btn-quiet btn-sm mt-3" disabled={busy} onClick={() => cancel(post)}><XCircle size={15}/> Cancel post</button>}
           </article>)}</div>}
       </section>
-      <p className="text-caption text-muted">Publishing is not active yet. Social platforms must approve Oliskey Lab's API access and connect your real accounts before scheduled posts can go live. This planner currently saves drafts and schedules only for approved connected accounts.</p>
+      <p className="text-caption text-muted">A saved schedule is approved for automatic publishing. It will run only when the platform connection and background publishing service are active. You do not need to stay online.</p>
     </div>
   );
 }
