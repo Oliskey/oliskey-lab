@@ -143,11 +143,11 @@ export default function Planner() {
             </div>)}
             <button className="btn-secondary btn-sm" type="button" disabled={times.length >= 12} onClick={() => setTimes((current) => [...current, '16:00'])}>Add time</button>
           </div>
-          <p className="mt-2 text-caption text-muted">Timezone: {timezone}. These days and times repeat every week until you change the schedule. Each selected post will be sent to every selected account at each slot.</p>
+          <p className="mt-2 text-caption text-muted">Timezone: {timezone}. These selected days and times create the next 7 days of posts. Each post will be sent to every selected account at each slot.</p>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button className="btn-secondary btn-sm" disabled={busy || !caption.trim() || !selected.length} onClick={generate}><Sparkles size={16}/> Create captions and hashtags</button>
-          <span className="text-caption text-muted">{days.length * times.length * selected.length} platform posts planned per week</span>
+          <span className="text-caption text-muted">{days.length * times.length * selected.length} platform posts in this plan</span>
         </div>
         {suggestions.length > 0 && <div className="mt-4 space-y-3 rounded-control bg-surface p-4">
           <p className="text-small font-semibold">AI suggestions — review before scheduling</p>
