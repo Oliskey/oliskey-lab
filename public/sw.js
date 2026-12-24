@@ -1,4 +1,4 @@
-const CACHE = 'oliskey-lab-shell-v2';
+const CACHE = 'oliskey-lab-shell-v3';
 const base = self.registration.scope;
 const shell = [base, new URL('manifest.webmanifest', base).href, new URL('oliskey-lab-icon.svg', base).href, new URL('favicon-32.png', base).href, new URL('apple-touch-icon.png', base).href];
 self.addEventListener('install', (event) => {
