@@ -125,10 +125,11 @@ export function createApp() {
   app.post('/api/auth/forgot-password', authLimit, wrap(async (req, res) => {
     const p = z.object({ email: z.string().trim().toLowerCase().email().max(200) }).safeParse(req.body);
     if (!p.success) throw new HttpError(400, 'Enter a valid email address.');
+    // Check delivery configuration before looking up the email, so the response cannot reveal whether an account exists.
+    if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) throw new HttpError(503, 'Password reset email is temporarily unavailable. Please try again later.');
     const user = (await q('select id, email, name from users where email = $1', [p.data.email])).rows[0];
     // Do not reveal whether an email address has an account.
     if (!user) return res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
-    if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) throw new HttpError(503, 'Password reset email is not configured yet. Please contact support.');
     const token = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     await q('delete from password_reset_tokens where user_id = $1', [user.id]);
@@ -147,7 +148,7 @@ export function createApp() {
     if (!emailResponse.ok) {
       await q('delete from password_reset_tokens where token_hash = $1', [tokenHash]);
       console.error('Password reset email provider rejected the request:', emailResponse.status);
-      throw new HttpError(502, 'We could not send the reset email. Please try again later.');
+      return res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
     }
     res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
   }));
