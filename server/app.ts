@@ -167,7 +167,7 @@ export function createApp() {
   }));
 
   // ---------- Google OpenID Connect ----------
-  app.get('/api/auth/google', authLimit, (req, res) => {
+  app.get('/api/auth/google', authLimit, (_req, res) => {
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return res.redirect(`${APP_URL}/sign-in?error=google_not_configured`);
     const state = crypto.randomBytes(32).toString('hex');
     res.cookie(GOOGLE_STATE_COOKIE, state, { httpOnly: true, secure: PROD, sameSite: 'lax', maxAge: 10 * 60 * 1000, path: '/api/auth/google' });
