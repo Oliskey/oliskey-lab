@@ -10,7 +10,7 @@ const OAUTH_PLATFORMS: SocialPlatform[] = ['facebook','instagram','tiktok','yout
 const NOTES: Partial<Record<SocialPlatform,string>> = {
   facebook: 'Connect a Facebook Page you manage. Personal profile publishing is not supported.',
   instagram: 'Connect an Instagram professional account linked to a Facebook Page.',
-  tiktok: 'Connect your TikTok account. Direct publishing depends on TikTok approval and account privacy choices.',
+  tiktok: 'Connect your TikTok account. Automatic direct posting stays off until TikTok approves OLISKEY and the creator privacy settings are shown and approved for each post.',
   youtube: 'Connect your YouTube channel. Video uploads need a supported video file and Google API approval.',
   linkedin: 'Connect your LinkedIn member account. Company Page publishing needs extra LinkedIn permission.',
   whatsapp: 'WhatsApp Business is for customer messages, not public feed posts. It will be handled as a messaging connection.',
