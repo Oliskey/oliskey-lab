@@ -523,11 +523,85 @@ export function createApp() {
     await log(req.ctx.orgId, req.ctx.name, 'Created a social post draft', p.data.title || 'Untitled post');
     res.status(201).json(await loadPost(req.ctx.orgId, row.id));
   }));
+  app.post('/api/media/upload-url', as('editor'), wrap(async (req, res) => {
+    const p = z.object({
+      name: z.string().trim().min(1).max(180),
+      type: z.enum(['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/quicktime','video/webm']),
+      size: z.number().int().positive().max(150 * 1024 * 1024),
+    }).safeParse(req.body);
+    if (!p.success) throw new HttpError(400, 'Choose a JPG, PNG, WebP, GIF, MP4, MOV or WebM file up to 150 MB.');
+    const baseUrl = (process.env.SUPABASE_URL || '').replace(/\\/+$/, '');
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+    if (!baseUrl || !key) throw new HttpError(503, 'Media uploads are not configured yet. Please contact the Oliskey Lab administrator.');
+    const ext = p.data.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    const objectPath = `${req.ctx.orgId}/${crypto.randomUUID()}.${ext}`;
+    const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
+    const response = await fetch(`${baseUrl}/storage/v1/object/upload/sign/social-media/${encodedPath}`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'x-upsert': 'false', 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.token) {
+      console.error('Supabase media upload URL failed:', response.status, data.message || data.error || '');
+      throw new HttpError(response.status === 413 ? 413 : 503, 'Could not prepare your media upload. Please try again.');
+    }
+    const token = String(data.token);
+    const uploadUrl = `${baseUrl}/storage/v1/object/upload/sign/social-media/${encodedPath}?token=${encodeURIComponent(token)}`;
+    const publicUrl = `${baseUrl}/storage/v1/object/public/social-media/${encodedPath}`;
+    res.json({ path: objectPath, token, uploadUrl, publicUrl, type: p.data.type.startsWith('image/') ? 'image' : 'video' });
+  }));
   app.post('/api/posts/captions', as('editor'), wrap(async (req, res) => {
     const p = z.object({ caption: z.string().trim().min(5).max(1800), platforms: z.array(z.enum(PLATFORMS)).min(1).max(7) }).safeParse(req.body);
     if (!p.success) throw new HttpError(400, 'Add a draft caption and choose at least one platform.');
     try { res.json(await makeSocialCaptions({ business: req.ctx.orgName, caption: p.data.caption, platforms: p.data.platforms })); }
     catch (e) { throw new HttpError(503, (e as Error).message || 'AI captions are not available right now.'); }
+  }));
+  app.post('/api/posts/batch-schedule', as('editor'), wrap(async (req, res) => {
+    const Target = z.object({
+      platform: z.enum(['facebook','instagram','youtube','linkedin','google']),
+      caption: z.string().trim().max(2200),
+      hashtags: z.array(z.string().regex(/^#[\\p{L}\\p{N}_]+$/u)).max(12).default([]),
+    });
+    const p = z.object({ items: z.array(z.object({
+      title: z.string().trim().max(120).default(''),
+      caption: z.string().trim().min(1).max(2200),
+      media: z.array(z.object({ url: z.string().url().max(2000), type: z.enum(['image','video']) })).max(10).default([]),
+      timezone: z.string().trim().min(1).max(80).default('Africa/Lagos'),
+      scheduledAt: z.string().datetime({ offset: true }),
+      targets: z.array(Target).min(1).max(5),
+    })).min(1).max(30) }).safeParse(req.body);
+    if (!p.success) throw new HttpError(400, 'Check each queued post and its publishing time.');
+    const totalTargets = p.data.items.reduce((sum, item) => sum + item.targets.length, 0);
+    if (totalTargets > 150) throw new HttpError(400, 'This queue is too large. Schedule up to 30 posts and 150 platform destinations at a time.');
+    const now = Date.now();
+    for (const item of p.data.items) {
+      if (new Date(item.scheduledAt).getTime() < now + 60_000) throw new HttpError(400, 'Every queued post must be scheduled at least one minute from now.');
+      const platforms = item.targets.map((t) => t.platform);
+      if (new Set(platforms).size !== platforms.length) throw new HttpError(400, 'A post can only target each connected platform once.');
+    }
+    const connectedRows = (await q('select platform from social_accounts where org_id=$1 and status=$2 and encrypted_access_token is not null', [req.ctx.orgId, 'connected'])).rows;
+    const connectedPlatforms = new Set(connectedRows.map((row: any) => row.platform));
+    for (const item of p.data.items) for (const target of item.targets) {
+      if (!connectedPlatforms.has(target.platform)) throw new HttpError(409, `${target.platform} is not connected with a real account. Connect it before scheduling this queue.`);
+    }
+    const ids = await tx(async (client) => {
+      const created: string[] = [];
+      for (const item of p.data.items) {
+        const postId = (await client.query(`insert into social_posts (org_id,created_by,title,caption,media,timezone,status,approved_at)
+          values ($1,$2,$3,$4,$5::jsonb,$6,'scheduled',now()) returning id`,
+          [req.ctx.orgId, req.ctx.userId, item.title, item.caption, JSON.stringify(item.media), item.timezone])).rows[0].id;
+        for (const target of item.targets) {
+          await client.query(`insert into post_targets (org_id,post_id,platform,caption,hashtags,scheduled_at)
+            values ($1,$2,$3,$4,$5,$6)`,
+            [req.ctx.orgId, postId, target.platform, target.caption || item.caption, target.hashtags, item.scheduledAt]);
+        }
+        created.push(postId);
+      }
+      return created;
+    });
+    await log(req.ctx.orgId, req.ctx.name, 'Scheduled a batch of social posts', `${ids.length} posts / ${totalTargets} platform destinations`);
+    res.status(201).json(await Promise.all(ids.map((id) => loadPost(req.ctx.orgId, id))));
   }));
   app.post('/api/posts/:id/schedule', as('editor'), wrap(async (req, res) => {
     if (!isUuid(req.params.id)) throw new HttpError(404, 'Not found.');
