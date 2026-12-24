@@ -8,7 +8,6 @@
     "dev": "vite",
     "dev:api": "tsx watch server/index.ts",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
-    "build:demo": "tsc --noEmit -p tsconfig.json && vite build --mode demo",
     "start": "tsx server/index.ts",
     "migrate": "tsx server/db/migrate.ts",
     "test": "vitest run"
