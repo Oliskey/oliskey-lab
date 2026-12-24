@@ -7,7 +7,7 @@ import { PLATFORMS } from './Grow';
 import type { SocialCaptionSuggestion, SocialPlatform, SocialPost } from '../../shared/types';
 
 const WEEK_DAYS = [{ value: 1, label: 'Mon' }, { value: 2, label: 'Tue' }, { value: 3, label: 'Wed' }, { value: 4, label: 'Thu' }, { value: 5, label: 'Fri' }, { value: 6, label: 'Sat' }, { value: 0, label: 'Sun' }];
-const POSTING_PLATFORMS: SocialPlatform[] = ['facebook','instagram','tiktok','youtube','linkedin'];
+const POSTING_PLATFORMS: SocialPlatform[] = ['facebook','instagram','youtube','linkedin','google'];
 const when = (value: string, timezone: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value));
 
 export default function Planner() {
