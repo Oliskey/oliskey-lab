@@ -6,7 +6,7 @@ import { PLATFORMS } from './Grow';
 import { BrandTile } from '../components/icons';
 import type { SocialAccount, SocialPlatform } from '../../shared/types';
 
-const OAUTH_PLATFORMS: SocialPlatform[] = ['facebook','instagram','tiktok','youtube','linkedin'];
+const OAUTH_PLATFORMS: SocialPlatform[] = ['facebook','instagram','tiktok','youtube','linkedin','google'];
 const NOTES: Partial<Record<SocialPlatform,string>> = {
   facebook: 'Connect a Facebook Page you manage. Personal profile publishing is not supported.',
   instagram: 'Connect an Instagram professional account linked to a Facebook Page.',
@@ -14,7 +14,7 @@ const NOTES: Partial<Record<SocialPlatform,string>> = {
   youtube: 'Connect your YouTube channel. Video uploads need a supported video file and Google API approval.',
   linkedin: 'Connect your LinkedIn member account. Company Page publishing needs extra LinkedIn permission.',
   whatsapp: 'WhatsApp Business is for customer messages, not public feed posts. It will be handled as a messaging connection.',
-  google: 'Google Business Profile supports local business updates, but it needs a separate approved Google Business Profile API connection.',
+  google: 'Connect your Google Business Profile location to publish business updates on Google Search and Maps. Google must approve the API project access.',
 };
 
 export default function Social() {
