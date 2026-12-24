@@ -6,6 +6,7 @@ import { HUBS, NAV, hubOf } from './nav';
 import { DEMO_ONLY, getDemoApi, useApp } from './context';
 import { TabBar } from './TabBar';
 import { useLiquidGlass, useSlidingDrop } from '../lib/liquid';
+import { InstallAppButton } from '../components/InstallApp';
 
 export function useTheme() {
   const [dark, setDark] = React.useState(() => document.documentElement.classList.contains('dark'));
@@ -111,6 +112,7 @@ export const Shell: React.FC = () => {
 
       <main id="main" className="pb-32 md:pb-12 md:pl-[108px] xl:pl-[286px]">
         <div className="mx-auto w-full max-w-[1160px] px-4 pt-6 sm:px-6 md:pt-8 lg:px-10 xl:pt-10">
+          <div className="mb-3 flex justify-end"><InstallAppButton compact /></div>
           <Outlet />
         </div>
       </main>
