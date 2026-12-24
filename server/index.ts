@@ -1,5 +1,5 @@
-import { createApp } from './app';
-import { migrate } from './db';
+import { createApp } from './app.js';
+import { migrate } from './db.js';
 
 const port = Number(process.env.PORT || 4381);
 migrate()
