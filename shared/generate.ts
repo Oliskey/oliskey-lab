@@ -1,8 +1,8 @@
 // Website generator (rules version): builds a complete, honest website from the Discovery answers.
 // It only creates the pages a business needs, never invents reviews or prices, and marks anything the owner must
 // fill in. The AI version (server) returns the same SiteContent shape and is checked against the same rules.
-import type { SiteSection, DiscoveryAnswers, Sector, SiteContent, SitePage } from './types';
-import { guessSector } from './recommend';
+import type { SiteSection, DiscoveryAnswers, Sector, SiteContent, SitePage } from './types.js';
+import { guessSector } from './recommend.js';
 
 const OFFERS_PAGE: Record<Sector, { slug: string; title: string; heading: string }> = {
   restaurant: { slug: 'menu', title: 'Menu', heading: 'Our menu' },
