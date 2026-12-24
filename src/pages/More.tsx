@@ -11,11 +11,11 @@ const HUE: Record<string, Hue> = { '/app/digitise': 'violet', '/app/automation':
 
 /** All features: every area as a tile (the owner's design), then support, appearance and sign out. */
 export default function More() {
-  const { api, leaveDemo, refresh } = useApp();
+  const { api, refresh } = useApp();
   const { dark, toggle } = useTheme();
   const nav = useNavigate();
-  const signOut = async () => { if (api.demo) { leaveDemo(); nav('/'); return; } await api.signOut(); await refresh(); nav('/sign-in'); };
-  const tiles = NAV.filter((n) => n.to !== '/app/admin' || api.demo);
+  const signOut = async () => { await api.signOut(); await refresh(); nav('/sign-in'); };
+  const tiles = NAV.filter((n) => n.to !== '/app/admin');
   return (
     <div className="enter">
       <HubHeader title="All Features" lead="Everything you need to run and grow your business." />
@@ -37,7 +37,7 @@ export default function More() {
       </a>
       <div className="mt-6 flex flex-wrap gap-2 xl:hidden">
         <button className="btn-secondary" onClick={toggle}>{dark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}{dark ? 'Light mode' : 'Dark mode'}</button>
-        <button className="btn-quiet" onClick={signOut}><LogOut size={18} aria-hidden="true" />{api.demo ? 'Leave demo' : 'Sign out'}</button>
+        <button className="btn-quiet" onClick={signOut}><LogOut size={18} aria-hidden="true" />Sign out</button>
       </div>
     </div>
   );
