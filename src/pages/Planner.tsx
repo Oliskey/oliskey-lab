@@ -102,7 +102,7 @@ export default function Planner() {
         <textarea id="post-caption" className="field mt-1 min-h-28 w-full" value={caption} onChange={(e) => { setCaption(e.target.value); setSuggestions([]); }} placeholder="Write the main idea or draft caption..."/>
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
           <div>
-            <label className="block text-small font-semibold" htmlFor="post-media">Image or video link (optional)</label>
+            <label className="block text-small font-semibold" htmlFor="post-media">Public image or video URL (optional)</label>
             <input id="post-media" className="field mt-1 w-full" value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} placeholder="https://..."/>
           </div>
           <div>
@@ -119,7 +119,7 @@ export default function Planner() {
               return <label key={account.platform} className={`flex items-center gap-2 rounded-control border p-3 text-small ${active ? 'border-accent bg-accent/10' : 'border-line'} ${!isConnected ? 'opacity-55' : 'cursor-pointer'}`}>
                 <input type="checkbox" checked={active} disabled={!isConnected} onChange={() => toggle(account.platform)}/>
                 <span>{PLATFORMS[account.platform].name}</span>
-                {!isConnected && <span className="ml-auto text-[10px] text-muted">{POSTING_PLATFORMS.includes(account.platform) ? 'Not connected' : 'Not a feed channel'}</span>}
+                {!isConnected && <span className="ml-auto text-[10px] text-muted">{POSTING_PLATFORMS.includes(account.platform) ? 'Not connected' : account.platform === 'tiktok' ? 'Approval needed' : account.platform === 'whatsapp' ? 'Messaging only' : 'Not enabled'}</span>}
               </label>;
             })}
           </div>
@@ -170,7 +170,7 @@ export default function Planner() {
             {['draft','scheduled','failed'].includes(post.status) && <button className="btn-quiet btn-sm mt-3" disabled={busy} onClick={() => cancel(post)}><XCircle size={15}/> Cancel post</button>}
           </article>)}</div>}
       </section>
-      <p className="text-caption text-muted">A saved schedule is approved for automatic publishing. It will run only when the platform connection and background publishing service are active. You do not need to stay online.</p>
+      <p className="text-caption text-muted">A saved schedule is approved for automatic publishing. Media must be available at a public HTTPS URL. Posts publish when the connected platform and background service are active, even while you are offline.</p>
     </div>
   );
 }
