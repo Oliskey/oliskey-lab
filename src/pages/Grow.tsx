@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUp, BarChart3, CalendarDays, Facebook, Instagram, Linkedin, MapPin, Megaphone, MessageCircle, Music2, PlayCircle, Plus, Target, Youtube } from 'lucide-react';
+import { BarChart3, Facebook, Instagram, Linkedin, MapPin, MessageCircle, Music2, Plus, Youtube } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Badge, ErrorState, LoadingBlock, useLoad } from '../components/ui';
 import { HubHeader, PlanCard, RowLink, Segmented } from '../components/blocks';
-import { SAMPLE } from '../lib/demoData';
 import { BrandTile, Duo } from '../components/icons';
 import type { SocialPlatform } from '../../shared/types';
 
@@ -13,19 +12,7 @@ export const PLATFORMS: Record<SocialPlatform, { name: string; icon: React.Eleme
   youtube: { name: 'YouTube', icon: Youtube }, linkedin: { name: 'LinkedIn', icon: Linkedin }, whatsapp: { name: 'WhatsApp Business', icon: MessageCircle }, google: { name: 'Google Business Profile', icon: MapPin },
 };
 
-const Spark: React.FC<{ data: number[] }> = ({ data }) => {
-  const w = 300, h = 70, max = Math.max(...data), min = Math.min(...data);
-  const pts = data.map((v, i) => [(i / (data.length - 1)) * w, h - 6 - ((v - min) / Math.max(1, max - min)) * (h - 14)]);
-  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="mt-3 h-[70px] w-full" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="rgb(31 107 255)" stopOpacity="0.28" /><stop offset="1" stopColor="rgb(31 107 255)" stopOpacity="0" /></linearGradient></defs>
-      <path d={`${d} L${w},${h} L0,${h} Z`} fill="url(#sg)" /><path d={d} fill="none" stroke="rgb(31 107 255)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-};
-
-/** Grow: social media, adverts, content and campaigns in one place (the owner's "Grow Your Customers" design). */
+/** Grow: real social accounts and clear release states for features not yet available. */
 export default function Grow() {
   const { api } = useApp();
   const [tab, setTab] = useState<'social' | 'ads' | 'content' | 'campaigns'>('social');
@@ -34,7 +21,6 @@ export default function Grow() {
   if (error || !data) return <ErrorState message={error || ''} onRetry={reload} />;
   const connected = data.filter((s) => s.status === 'connected');
   const reach = connected.reduce((a, s) => a + (s.reach || 0), 0);
-  const sample = api.demo;
 
   return (
     <div className="enter">
@@ -53,47 +39,22 @@ export default function Grow() {
               <li><Link to="/app/social" className="card grid h-[52px] w-[52px] place-items-center !rounded-[16px] text-ink" aria-label="Connect an account"><Plus size={24} aria-hidden="true" /></Link></li>
             </ul>
             <section className="card p-5">
-              <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-[17px] font-bold"><Duo icon={BarChart3} size={22} />Social Performance</h2>{sample && <span className="inline-flex items-center gap-0.5 text-[16px] font-bold text-good"><ArrowUp size={16} aria-hidden="true" />+{SAMPLE.reach.delta}%</span>}</div>
-              {sample ? (<><p className="mt-2 text-[15px] text-muted">Reach <span className="tnum ml-1 text-[20px] font-bold text-ink">{SAMPLE.reach.total.toLocaleString()}</span></p><Spark data={SAMPLE.reach.weeks} /><p className="text-caption text-faint">Last 8 weeks · sample data</p></>)
-                : <p className="mt-2 text-small text-muted">{connected.length ? `Reach this month: ${reach.toLocaleString()}` : 'Connect an account to see your reach, followers and best posts.'}</p>}
+              <h2 className="flex items-center gap-2 text-[17px] font-bold"><Duo icon={BarChart3} size={22} />Social Performance</h2>
+              <p className="mt-2 text-[15px] text-muted">{connected.length ? <>Reach this month: <span className="tnum ml-1 text-[20px] font-bold text-ink">{reach.toLocaleString()}</span></> : 'Connect an account to see your reach, followers and best posts.'}</p>
             </section>
           </div>
           <div className="space-y-3">
-            <RowLink to="/app/marketing#calendar" icon={CalendarDays} title="Content Calendar" text="Plan, create and schedule posts" />
-            <RowLink to="/app/marketing#content" icon={PlayCircle} title="Create Content" text="Images, videos and captions" />
-            <RowLink hue="violet" to="/app/marketing#campaigns" icon={Megaphone} title="Run Ad Campaign" text="Reach more of the right customers" />
-            <PlanCard to="/app/discovery" icon={Target} title="Growth Plan" text="This week’s marketing actions, made for your business." />
+            <RowLink to="/app/marketing#calendar" icon={BarChart3} title="Content Calendar" text="Plan, create and schedule posts" />
+            <RowLink to="/app/marketing#content" icon={MessageCircle} title="Create Content" text="Images, videos and captions" />
+            <RowLink hue="violet" to="/app/marketing#campaigns" icon={BarChart3} title="Run Ad Campaign" text="Reach more of the right customers" />
+            <PlanCard to="/app/discovery" icon={BarChart3} title="Growth Plan" text="Your next marketing actions, based on your business." />
           </div>
         </div>
       )}
 
-      {tab === 'ads' && (
-        <div className="enter mt-5 space-y-3">
-          {sample ? SAMPLE.campaigns.map((c) => (
-            <div key={c.name} className="card p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-[16px] font-semibold">{c.name}</p><p className="text-caption text-muted">{c.channel}</p></div><Badge tone={c.status === 'Running' ? 'good' : c.status === 'Finished' ? 'neutral' : 'warn'}>{c.status}</Badge></div>
-              <dl className="tnum mt-4 grid grid-cols-3 gap-3 text-small"><div><dt className="text-caption text-muted">Spent</dt><dd className="font-semibold">₦{c.spent.toLocaleString()} <span className="font-normal text-faint">of ₦{c.budget.toLocaleString()}</span></dd></div><div><dt className="text-caption text-muted">Enquiries</dt><dd className="font-semibold">{c.leads}</dd></div><div><dt className="text-caption text-muted">Cost each</dt><dd className="font-semibold">{c.cost ? `₦${c.cost.toLocaleString()}` : '—'}</dd></div></dl>
-            </div>
-          )) : <Soon what="Ads" text="Plan an advert, approve the budget, and see what each enquiry cost — across Instagram, Facebook and Google." />}
-          {sample && <p className="text-caption text-faint">Sample data. Every advert needs your approval and its budget before it runs.</p>}
-        </div>
-      )}
-
-      {tab === 'content' && (
-        <div className="enter mt-5 grid gap-6 lg:grid-cols-2 grid-cols-1">
-          {sample ? (<>
-            <section className="min-w-0"><h2 className="text-[17px] font-bold">This week</h2><ul className="mt-3 space-y-2">{SAMPLE.posts.map((p) => <li key={p.title} className="card flex items-center gap-3 !rounded-[16px] px-4 py-3"><span className="w-12 shrink-0 text-center"><span className="block text-[13px] font-bold">{p.day}</span><span className="block text-caption text-muted">{p.time}</span></span><span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{p.title}</span><span className="block text-caption text-muted">{p.platform}</span></span><Badge tone={p.status === 'Scheduled' ? 'good' : p.status === 'Draft' ? 'accent' : 'neutral'}>{p.status}</Badge></li>)}</ul></section>
-            <section className="min-w-0"><h2 className="text-[17px] font-bold">Ideas from your customers</h2><ul className="mt-3 space-y-2">{SAMPLE.ideas.map((i) => <li key={i.title} className="card !rounded-[16px] px-4 py-3"><p className="text-[15px] font-semibold">{i.title}</p><p className="text-caption text-muted">{i.why}</p></li>)}</ul></section>
-          </>) : <Soon what="Content" text="A calendar for every account, with post ideas drawn from your real customer questions." />}
-        </div>
-      )}
-
-      {tab === 'campaigns' && (
-        <div className="enter mt-5">
-          {sample ? <ul className="space-y-3">{SAMPLE.campaigns.map((c) => <RowLink key={c.name} to="/app/marketing" icon={Megaphone} title={c.name} text={`${c.leads} enquiries · ${c.channel}`} badge={<Badge tone={c.status === 'Running' ? 'good' : c.status === 'Finished' ? 'neutral' : 'warn'}>{c.status}</Badge>} />)}</ul>
-            : <Soon what="Campaigns" text="Group posts, adverts and offers into one campaign with one goal and one result." />}
-        </div>
-      )}
+      {tab === 'ads' && <div className="enter mt-5"><Soon what="Ads" text="Plan an advert, approve the budget, and see what each enquiry cost — across Instagram, Facebook and Google." /></div>}
+      {tab === 'content' && <div className="enter mt-5"><Soon what="Content" text="A calendar for every account, with post ideas drawn from your real customer questions." /></div>}
+      {tab === 'campaigns' && <div className="enter mt-5"><Soon what="Campaigns" text="Group posts, adverts and offers into one campaign with one goal and one result." /></div>}
     </div>
   );
 }
@@ -102,6 +63,6 @@ export const Soon: React.FC<{ what: string; text: string }> = ({ what, text }) =
   <div className="card p-6">
     <Badge tone="accent">Coming next</Badge>
     <p className="mt-3 text-[17px] font-semibold">{what} arrives in the next release</p>
-    <p className="mt-1 max-w-read text-small text-muted">{text} You can see it working now in the demo.</p>
+    <p className="mt-1 max-w-read text-small text-muted">{text}</p>
   </div>
 );
