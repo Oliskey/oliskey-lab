@@ -44,7 +44,7 @@ export interface Api {
   setLeadStatus(id: string, status: Lead['status']): Promise<Lead>;
 
   social(): Promise<SocialAccount[]>;
-  requestSocial(platform: SocialPlatform): Promise<SocialAccount>;
+  disconnectSocial(platform: SocialPlatform): Promise<void>;
   posts(): Promise<SocialPost[]>;
   createPost(input: { title: string; caption: string; media: { url: string; type: 'image' | 'video' }[]; timezone: string }): Promise<SocialPost>;
   schedulePost(id: string, targets: { platform: SocialPlatform; scheduledAt: string; caption: string; hashtags: string[] }[]): Promise<SocialPost>;
@@ -106,7 +106,7 @@ export class HttpApi implements Api {
   leads() { return this.call<Lead[]>('GET', '/leads'); }
   setLeadStatus(id: string, status: Lead['status']) { return this.call<Lead>('PATCH', `/leads/${id}`, { status }); }
   social() { return this.call<SocialAccount[]>('GET', '/social'); }
-  requestSocial(platform: SocialPlatform) { return this.call<SocialAccount>('POST', `/social/${platform}`); }
+  disconnectSocial(platform: SocialPlatform) { return this.call<void>('POST', `/social/${platform}/disconnect`); }
   posts() { return this.call<SocialPost[]>('GET', '/posts'); }
   createPost(i: { title: string; caption: string; media: { url: string; type: 'image' | 'video' }[]; timezone: string }) { return this.call<SocialPost>('POST', '/posts', i); }
   schedulePost(id: string, targets: { platform: SocialPlatform; scheduledAt: string; caption: string; hashtags: string[] }[]) { return this.call<SocialPost>('POST', `/posts/${id}/schedule`, { targets }); }
