@@ -564,7 +564,7 @@ export function createApp() {
   }));
 
   // ---------- real social account connections ----------
-  const OAUTH_PLATFORMS = ['facebook','instagram','tiktok','youtube','linkedin'] as const;
+  const OAUTH_PLATFORMS = ['facebook','instagram','tiktok','youtube','linkedin','google'] as const;
   const isOAuthPlatform = (value: string): value is OAuthSocialPlatform => (OAUTH_PLATFORMS as readonly string[]).includes(value);
   app.get('/api/social', as(), wrap(async (req, res) => {
     const rows = (await q('select platform, status, handle, platform_account_id, connected_at, token_expires_at, granted_scopes from social_accounts where org_id = $1 order by platform', [req.ctx.orgId])).rows;
