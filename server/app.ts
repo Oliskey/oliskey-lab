@@ -22,6 +22,9 @@ const SECRET = process.env.LAB_JWT_SECRET || (process.env.NODE_ENV === 'producti
 if (!SECRET) throw new Error('LAB_JWT_SECRET must be set in production.');
 const PROD = process.env.NODE_ENV === 'production';
 const COOKIE = 'lab_session';
+const GOOGLE_STATE_COOKIE = 'lab_google_state';
+const APP_URL = (process.env.APP_URL || 'https://lab.oliskey.com').replace(/\\/+$/, '');
+const googleCallbackUrl = () => `${APP_URL}/api/auth/google/callback`;
 const PLATFORMS = ['facebook', 'instagram', 'tiktok', 'youtube', 'linkedin', 'whatsapp', 'google'] as const;
 const PERMISSIONS = ['view', 'analytics', 'content', 'publish', 'repository', 'deploy', 'domain', 'release', 'full'] as const;
 const NEEDS: Record<string, string> = { view: 'public', analytics: 'analytics', content: 'cms', publish: 'hosting', repository: 'source', deploy: 'hosting', domain: 'domain', release: 'source', full: 'backend' };
@@ -64,12 +67,13 @@ export function createApp() {
   const leadLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many messages from this connection. Please try again later.' } });
   const inspectLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many inspections this hour. Try again later.' } });
 
-  const setSession = (res: Response, userId: string) => res.cookie(COOKIE, jwt.sign({ sub: userId }, SECRET, { expiresIn: '30d' }), { httpOnly: true, secure: PROD, sameSite: 'lax', maxAge: 30 * 864e5, path: '/' });
+  const setSession = (res: Response, userId: string, version = 0) => res.cookie(COOKIE, jwt.sign({ sub: userId, ver: version }, SECRET, { expiresIn: '30d' }), { httpOnly: true, secure: PROD, sameSite: 'lax', maxAge: 30 * 864e5, path: '/' });
   async function loadCtx(req: Request): Promise<Ctx | null> {
     const t = req.cookies?.[COOKIE]; if (!t) return null;
-    let sub: string; try { sub = (jwt.verify(t, SECRET) as { sub: string }).sub; } catch { return null; }
-    const r = await q(`select u.id, u.name, u.email, m.role, o.id org_id, o.name org_name from users u join memberships m on m.user_id = u.id join organisations o on o.id = m.org_id where u.id = $1 limit 1`, [sub]);
-    const x = r.rows[0]; return x ? { userId: x.id, name: x.name, email: x.email, role: x.role, orgId: x.org_id, orgName: x.org_name } : null;
+    let sub: string; let version = 0; try { const claims = jwt.verify(t, SECRET) as { sub: string; ver?: number }; sub = claims.sub; version = Number(claims.ver ?? 0); } catch { return null; }
+    const r = await q(`select u.id, u.name, u.email, u.auth_version, m.role, o.id org_id, o.name org_name from users u join memberships m on m.user_id = u.id join organisations o on o.id = m.org_id where u.id = $1 limit 1`, [sub]);
+    const x = r.rows[0]; if (!x || Number(x.auth_version ?? 0) !== version) return null;
+    return { userId: x.id, name: x.name, email: x.email, role: x.role, orgId: x.org_id, orgName: x.org_name };
   }
   /** as(role): the request must come from a signed-in member with at least this role. */
   const RANK = { viewer: 0, editor: 1, admin: 2, owner: 3 } as const;
@@ -110,13 +114,119 @@ export function createApp() {
   app.post('/api/auth/sign-in', authLimit, wrap(async (req, res) => {
     const p = z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(1).max(200) }).safeParse(req.body);
     if (!p.success) throw new HttpError(400, 'Enter your email and password.');
-    const u = (await q('select id, password_hash from users where email = $1', [p.data.email])).rows[0];
+    const u = (await q('select id, password_hash, auth_version from users where email = $1', [p.data.email])).rows[0];
     // same answer and similar time whether or not the email exists
     const ok = await bcrypt.compare(p.data.password, u?.password_hash || '$2a$12$abcdefghijklmnopqrstuuJ0yCCsVQh5OMcLUbYgf5Grsa6DmEC.e');
     if (!u || !ok) throw new HttpError(401, 'That email and password do not match.');
-    setSession(res, u.id); const c = (await loadCtx({ cookies: { [COOKIE]: jwt.sign({ sub: u.id }, SECRET) } } as unknown as Request))!;
+    setSession(res, u.id, Number(u.auth_version ?? 0)); const c = (await loadCtx({ cookies: { [COOKIE]: jwt.sign({ sub: u.id, ver: Number(u.auth_version ?? 0) }, SECRET) } } as unknown as Request))!;
     res.json({ user: { id: c.userId, name: c.name, email: c.email }, org: { id: c.orgId, name: c.orgName }, role: c.role, demo: false });
   }));
+  // ---------- password recovery ----------
+  app.post('/api/auth/forgot-password', authLimit, wrap(async (req, res) => {
+    const p = z.object({ email: z.string().trim().toLowerCase().email().max(200) }).safeParse(req.body);
+    if (!p.success) throw new HttpError(400, 'Enter a valid email address.');
+    const user = (await q('select id, email, name from users where email = $1', [p.data.email])).rows[0];
+    // Do not reveal whether an email address has an account.
+    if (!user) return res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
+    if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) throw new HttpError(503, 'Password reset email is not configured yet. Please contact support.');
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    await q('delete from password_reset_tokens where user_id = $1', [user.id]);
+    await q('insert into password_reset_tokens (user_id, token_hash, expires_at) values ($1,$2,now() + interval \'30 minutes\')', [user.id, tokenHash]);
+    const link = `${APP_URL}/reset-password?token=${encodeURIComponent(token)}`;
+    const emailResponse = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        from: process.env.EMAIL_FROM,
+        to: [user.email],
+        subject: 'Reset your OLISKEY Lab password',
+        html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#14213d"><h2>Reset your password</h2><p>Hello ${String(user.name).replace(/[&<>"]/g, '')},</p><p>We received a request to reset your OLISKEY Lab password. This link expires in 30 minutes and can only be used once.</p><p><a href="${link}" style="display:inline-block;background:#155eef;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Reset password</a></p><p>If you did not request this, you can ignore this email.</p></div>`,
+      }),
+    });
+    if (!emailResponse.ok) {
+      await q('delete from password_reset_tokens where token_hash = $1', [tokenHash]);
+      console.error('Password reset email provider rejected the request:', emailResponse.status);
+      throw new HttpError(502, 'We could not send the reset email. Please try again later.');
+    }
+    res.json({ message: 'If an account exists for that email, a reset link will be sent.' });
+  }));
+  app.post('/api/auth/reset-password', authLimit, wrap(async (req, res) => {
+    const p = z.object({ token: z.string().min(32).max(200), password: z.string().min(10).max(200) }).safeParse(req.body);
+    if (!p.success) throw new HttpError(400, 'Use a reset link and a password of at least 10 characters.');
+    const tokenHash = crypto.createHash('sha256').update(p.data.token).digest('hex');
+    await tx(async (client) => {
+      const found = (await client.query('select id, user_id from password_reset_tokens where token_hash = $1 and used_at is null and expires_at > now() for update', [tokenHash])).rows[0];
+      if (!found) throw new HttpError(400, 'This reset link is invalid or has expired. Request a new one.');
+      const passwordHash = await bcrypt.hash(p.data.password, 12);
+      await client.query('update users set password_hash = $2, auth_version = auth_version + 1 where id = $1', [found.user_id, passwordHash]);
+      await client.query('update password_reset_tokens set used_at = now() where id = $1', [found.id]);
+      await client.query('delete from password_reset_tokens where user_id = $1 and id <> $2', [found.user_id, found.id]);
+    });
+    res.json({ message: 'Your password has been changed. Sign in with your new password.' });
+  }));
+
+  // ---------- Google OpenID Connect ----------
+  app.get('/api/auth/google', authLimit, (req, res) => {
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return res.redirect(`${APP_URL}/sign-in?error=google_not_configured`);
+    const state = crypto.randomBytes(32).toString('hex');
+    res.cookie(GOOGLE_STATE_COOKIE, state, { httpOnly: true, secure: PROD, sameSite: 'lax', maxAge: 10 * 60 * 1000, path: '/api/auth/google' });
+    const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    url.search = new URLSearchParams({
+      client_id: process.env.GOOGLE_CLIENT_ID,
+      redirect_uri: googleCallbackUrl(),
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      prompt: 'select_account',
+    }).toString();
+    res.redirect(url.toString());
+  });
+  app.get('/api/auth/google/callback', wrap(async (req, res) => {
+    const state = String(req.query.state || '');
+    const expected = String(req.cookies?.[GOOGLE_STATE_COOKIE] || '');
+    res.clearCookie(GOOGLE_STATE_COOKIE, { path: '/api/auth/google', secure: PROD, sameSite: 'lax' });
+    if (!state || !expected || !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(expected))) return res.redirect(`${APP_URL}/sign-in?error=google`);
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || typeof req.query.code !== 'string') return res.redirect(`${APP_URL}/sign-in?error=google_not_configured`);
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: req.query.code,
+        client_id: process.env.GOOGLE_CLIENT_ID,
+        client_secret: process.env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: googleCallbackUrl(),
+        grant_type: 'authorization_code',
+      }),
+    });
+    if (!tokenResponse.ok) return res.redirect(`${APP_URL}/sign-in?error=google`);
+    const tokenData = await tokenResponse.json() as { access_token?: string };
+    if (!tokenData.access_token) return res.redirect(`${APP_URL}/sign-in?error=google`);
+    const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${tokenData.access_token}` } });
+    if (!profileResponse.ok) return res.redirect(`${APP_URL}/sign-in?error=google`);
+    const profile = await profileResponse.json() as { sub?: string; email?: string; email_verified?: boolean; name?: string };
+    if (!profile.email || profile.email_verified !== true) return res.redirect(`${APP_URL}/sign-in?error=google`);
+    const email = profile.email.trim().toLowerCase();
+    let user = (await q('select id, auth_version from users where email = $1', [email])).rows[0];
+    if (!user) {
+      const name = String(profile.name || email.split('@')[0]).slice(0, 80);
+      const business = `${name}'s business`;
+      const slug = await uniqueSlug('organisations', business);
+      const randomPassword = await bcrypt.hash(crypto.randomBytes(48).toString('hex'), 12);
+      user = await tx(async (client) => {
+        const u = (await client.query('insert into users (email, name, password_hash) values ($1,$2,$3) returning id, auth_version', [email, name, randomPassword])).rows[0];
+        const org = (await client.query('insert into organisations (name, slug) values ($1,$2) returning id', [business, slug])).rows[0];
+        await client.query("insert into memberships (user_id, org_id, role) values ($1,$2,'owner')", [u.id, org.id]);
+        await client.query('insert into discovery (org_id, answers) values ($1,$2)', [org.id, JSON.stringify({ businessName: business })]);
+        for (const platform of PLATFORMS) await client.query('insert into social_accounts (org_id, platform) values ($1,$2)', [org.id, platform]);
+        await client.query('insert into audit_log (org_id, actor, action, target) values ($1,$2,$3,$4)', [org.id, name, 'Created account with Google', business]);
+        return u;
+      });
+    }
+    setSession(res, user.id, Number(user.auth_version ?? 0));
+    res.redirect(`${APP_URL}/app`);
+  }));
+
   app.post('/api/auth/sign-out', (_req, res) => { res.clearCookie(COOKIE, { path: '/' }); res.json({}); });
 
   // ---------- discovery and plan ----------
