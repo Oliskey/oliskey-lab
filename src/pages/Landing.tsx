@@ -1,8 +1,7 @@
 
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Globe, PlugZap } from 'lucide-react';
 import { Logo } from '../components/ui';
-import { DEMO_ONLY, useApp } from '../app/context';
 import { NAV } from '../app/nav';
 import { InstallAppButton } from '../components/InstallApp';
 
@@ -14,18 +13,12 @@ const STEPS = [
 ];
 
 export default function Landing() {
-  const { enterDemo } = useApp();
-  const nav = useNavigate();
-  const tryDemo = () => { enterDemo(); nav('/app'); };
   const groups = ['Build and connect', 'Grow', 'Run'] as const;
   return (
     <div className="min-h-screen bg-page">
       <header className="page-x flex h-16 items-center justify-between">
-        <a href={DEMO_ONLY ? '/' : '/'} aria-label="Oliskey"><Logo /></a>
-        <div className="flex items-center gap-1"><InstallAppButton compact />
-          {!DEMO_ONLY && <Link to="/sign-in" className="btn-quiet btn-sm">Sign in</Link>}
-          <button onClick={tryDemo} className="btn-primary btn-sm">Try the demo</button>
-        </div>
+        <Link to="/" aria-label="Oliskey"><Logo /></Link>
+        <div className="flex items-center gap-2"><InstallAppButton compact /><Link to="/sign-in" className="btn-quiet btn-sm">Sign in</Link><Link to="/sign-up" className="btn-primary btn-sm">Create account</Link></div>
       </header>
 
       <main>
@@ -36,11 +29,9 @@ export default function Landing() {
             Oliskey Lab builds or connects your website and app, brings your social media and customers into one place, and keeps improving them — from one account.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <button onClick={tryDemo} className="btn-primary">Try the demo<ArrowRight size={18} aria-hidden="true" /></button>
-            {!DEMO_ONLY ? <Link to="/sign-up" className="btn-secondary">Create your account</Link> : <a href="/contact" className="btn-secondary">Talk to us</a>}
+            <Link to="/sign-up" className="btn-primary">Create your account<ArrowRight size={18} aria-hidden="true" /></Link>
+            <Link to="/sign-in" className="btn-secondary">Sign in</Link>
           </div>
-          <p className="mt-3 text-caption text-muted">The demo opens a sample restaurant. No account, nothing to install.</p>
-
           <div className="mt-14 grid gap-4 md:grid-cols-2 grid-cols-1">
             {[{ icon: Globe, t: 'Starting online', d: 'No website or app yet. Lab understands your business, builds the right website, and connects your enquiries and social media.' },
               { icon: PlugZap, t: 'Already online', d: 'You have a website, app or social pages. Lab connects them with your permission, checks them and improves what holds customers back — without rebuilding what works.' }].map((c) => (
@@ -98,7 +89,7 @@ export default function Landing() {
                 <li key={t} className="flex gap-2.5 text-small text-ink"><Check size={18} className="mt-0.5 shrink-0 text-good" aria-hidden="true" />{t}</li>
               ))}
             </ul>
-            <button onClick={tryDemo} className="btn-primary mt-10">Try the demo<ArrowRight size={18} aria-hidden="true" /></button>
+            <Link to="/sign-up" className="btn-primary mt-10">Create your account<ArrowRight size={18} aria-hidden="true" /></Link>
           </div>
         </section>
       </main>
